@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SAMM 품질 불량 관리</title>
-<meta name="theme-color" content="#0b1f4b"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b1f4b"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <script>
 /* ▼ 서버 주소 / URL del servidor — Cloudflare Worker 주소(https://….workers.dev)를 넣고 GitHub 에 올리세요. 비워 두면 데모 모드. */
 window.SAMM_API='https://samm-qms.sanghunchoi-kr.workers.dev';
@@ -17,7 +17,7 @@ window.SAMM_API='https://samm-qms.sanghunchoi-kr.workers.dev';
    PICTURE: 첫 화면은 단계별 불량률 타일과 추이 차트, Logic Tree는 좌→우 원인 가지.
    COLOUR+TYPE: 옥스퍼드 블루 밴드, 흰 패널, 결과·경고에만 마젠타. Red Hat + Noto Sans KR.
    LAYOUT: 상단 밴드 내비 → 필터 → KPI → 2열 차트 그리드, 600px 이하 1열. */
-:root{color-scheme:light dark;--bg:light-dark(#f2f4f8,#070f26);--pn:light-dark(#fff,#0e1a3b);--ink:light-dark(#0b1424,#e7ebf5);--mu:light-dark(#596377,#98a4bf);--ln:light-dark(#dce1ea,#24325c);--band:light-dark(#0b1f4b,#040a1c);--acc:light-dark(#e0115f,#ff4f8e);--ok:light-dark(#0d7f57,#43d29c);--wa:light-dark(#a86400,#ffb648);--sIQC:light-dark(#2d5bc9,#7ca3ff);--sLQC:light-dark(#0e8278,#4fd2c5);--sOQC:light-dark(#b97a00,#ffc451);--sCUS:var(--acc);--soft:light-dark(#eef1f7,#13214a)}
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f8,#070f26);--pn:light-dark(#fff,#0e1a3b);--ink:light-dark(#0b1424,#e7ebf5);--mu:light-dark(#596377,#98a4bf);--ln:light-dark(#dce1ea,#24325c);--band:light-dark(#0b1f4b,#040a1c);--acc:light-dark(#e0115f,#ff4f8e);--ok:light-dark(#0d7f57,#43d29c);--wa:light-dark(#a86400,#ffb648);--sIQC:light-dark(#2d5bc9,#7ca3ff);--sLQC:light-dark(#0e8278,#4fd2c5);--sOQC:light-dark(#b97a00,#ffc451);--sCUS:var(--acc);--sASM:light-dark(#7a4dc4,#b79cff);--soft:light-dark(#eef1f7,#13214a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Red Hat Text","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
@@ -42,6 +42,24 @@ input[readonly]{background:var(--soft)}textarea{resize:vertical}
 .top .row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .top h1{font-size:20px}.top h1 b{color:#ff4f8e}.top h1 .es{color:#9fb0d8}
 .conn{font-size:13px;opacity:.9;text-align:right}
+.hdr-r{display:flex;align-items:center;gap:12px}
+.bell{position:relative;background:transparent;border:1px solid #fff5;color:#fff;border-radius:50%;width:38px;height:38px;display:grid;place-items:center;cursor:pointer;flex:none}
+.bell b{position:absolute;top:-6px;right:-6px;background:#ff2d55;color:#fff;font-size:11px;min-width:19px;height:19px;border-radius:10px;display:grid;place-items:center;padding:0 4px;font-family:inherit}
+.bell.ring{animation:ring 1s ease-in-out infinite;border-color:#ff2d55}
+.bell i{position:absolute;top:7px;left:50%;width:2px;height:24px;background:#fff;transform:translateX(-50%) rotate(45deg)}
+@keyframes ring{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-4deg)}}
+.albar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#ffd60a;color:#1a1300;padding:8px 12px;border-radius:10px;margin-top:8px;font-weight:600;font-size:14px}.albar .es{color:#4a3d00}
+.alm{position:fixed;inset:0;background:#000a;z-index:70;display:none;padding:min(4vw,24px);overflow:auto}.alm.on{display:grid;place-items:start center}
+.alm .box{width:min(560px,100%);background:var(--pn);border-radius:16px;border:3px solid #ff2d55;padding:18px;margin-top:6vh;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ff2d5599}70%{box-shadow:0 0 0 18px #ff2d5500}100%{box-shadow:0 0 0 0 #ff2d5500}}
+@media (prefers-reduced-motion:reduce){.alm .box,.bell.ring{animation:none}}
+.alm h2{font-size:22px;color:#ff2d55;margin-bottom:10px}
+.alm .it{border:1px solid var(--ln);border-left:6px solid var(--c);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+@media(max-width:520px){.alm .it{grid-template-columns:1fr}.alm .it>div:last-child{justify-content:flex-end}}
+.alm .it b{font-size:16px}.alm .it small{color:var(--mu);font-size:12.5px}
+.alm .ft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.acks{font-size:13px;color:var(--mu);margin-top:8px}
+
 .nav{display:flex;gap:2px;margin-top:10px}
 .nav a{flex:none;color:#c9d3ec;text-decoration:none;padding:8px 13px;border-radius:8px 8px 0 0;font-weight:600;font-size:14px;line-height:1.2}
 .nav a .es{color:#8fa0c9;font-size:11px}.nav a.on{background:var(--bg);color:var(--ink)}.nav a.on .es{color:var(--mu)}
@@ -58,7 +76,8 @@ main{padding:20px max(4vw,14px) 60px;max-width:1320px;margin:0 auto}
 @media(max-width:600px){.gate form{grid-template-columns:minmax(0,1fr)}}
 </style>
 <header class="top">
-  <div class="row"><h1>SAMM <b>QMS</b> · 품질 불량 관리<span class="es">Gestión de defectos de calidad</span></h1><span class="conn" id="conn">데이터 연결 중…<span class="es">Conectando…</span></span></div>
+  <div class="row"><h1>SAMM <b>QMS</b> · 품질 불량 관리<span class="es">Gestión de defectos de calidad</span></h1><span class="hdr-r"><button class="bell" id="bell" type="button" title="알림 · Alertas" aria-label="알림 · Alertas"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg><b id="bellN" hidden></b><i id="bellOff" hidden></i></button><span class="conn" id="conn">데이터 연결 중…<span class="es">Conectando…</span></span></span></div>
+  <div class="albar" id="alBar" hidden><span>🔔 품질 엔지니어는 신규 불량 알림을 켜 주세요<span class="es">Ingeniero de calidad: active las alertas de nuevos defectos</span></span><button class="btn sm pri" type="button" data-alon>알림 켜기 · Activar</button></div>
   <nav class="nav scroll" id="nav">
     <a href="#dashboard" data-v="dashboard">대시보드<span class="es">Tablero</span></a>
     <a href="#register" data-v="register">불량 등록<span class="es">Registrar</span></a>
@@ -131,7 +150,7 @@ main{padding:20px max(4vw,14px) 60px;max-width:1320px;margin:0 auto}
 .form label{display:grid;gap:3px;font-size:13px;font-weight:600;align-content:start}.form .s2{grid-column:span 2}.form .s4{grid-column:1/-1}
 .req{position:relative}div.req{display:inline-block;padding-right:12px}.req::after{content:"*";color:var(--acc);position:absolute;top:0;right:2px}
 @media(max-width:760px){.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.form .s2,.form .s4{grid-column:1/-1}}
-.stgpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stgpick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .stgpick label{border:1px solid var(--ln);border-top:5px solid var(--c);border-radius:10px;padding:10px;cursor:pointer;font-weight:700;display:block;background:var(--pn)}
 .stgpick input{display:none}.stgpick label:has(input:checked){background:var(--soft);outline:2px solid var(--c)}
 .stgpick small{display:block;font-weight:400;color:var(--mu);font-size:12px;line-height:1.3}
@@ -299,7 +318,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
       <button class="btn pri" style="margin-top:12px">저장<span class="es">Guardar</span></button></form>
     <form class="card" id="inBulk"><h3><span>일괄 붙여넣기 (엑셀에서 복사)<span class="es">Pegar desde Excel</span></span></h3>
       <textarea id="inTxt" rows="5" placeholder="날짜, 단계, 품번, 수량 / fecha, etapa, parte, cantidad&#10;2026-12-01, LQC, DT-4410, 12500"></textarea>
-      <p class="mu" style="font-size:12px;margin:6px 0">구분자: 쉼표 또는 탭 · 단계: IQC / LQC / OQC / CUS<span class="es">Separador: coma o tabulador · Etapa: IQC / LQC / OQC / CUS</span></p>
+      <p class="mu" style="font-size:12px;margin:6px 0">구분자: 쉼표 또는 탭 · 단계: IQC / LQC / ASM(조립) / OQC / CUS<span class="es">Separador: coma o tabulador · Etapa: IQC / LQC / ASM (ensamble) / OQC / CUS</span></p>
       <button class="btn pri">일괄 저장<span class="es">Guardar todo</span></button></form>
   </div></fieldset>
   <div class="card" style="margin-top:12px"><h3><span>입력 내역<span class="es">Registros</span></span><label class="mu" style="font-size:13px;font-weight:400;display:flex;gap:6px;align-items:center">월 · Mes<input type="month" id="inMon" style="width:auto;min-height:34px;padding:4px 6px"></label></h3>
@@ -321,6 +340,11 @@ table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
   <div class="card" style="margin-top:12px" id="uCard" hidden><h3><span>단말(휴대폰) 승인<span class="es">Dispositivos autorizados</span></span><button class="btn sm" id="uRef">새로고침 · Actualizar</button></h3>
     <p class="mu" style="margin:0 0 10px;font-size:14px">각 휴대폰이 접속키로 등록을 요청하면 여기서 승인합니다. 서버가 기기마다 발급한 토큰으로 승인 여부를 확인하고, 불량 등록자는 이 기기 이름으로 자동 기록됩니다.<span class="es">Cada celular solicita registro con la clave de acceso y aquí se autoriza. El servidor valida cada dispositivo con su token y el campo "Registrado por" usa este nombre.</span></p>
     <div class="scroll"><table class="t stack act" id="uTbl"><thead><tr><th>기기 이름<span class="es">Dispositivo</span></th><th>부서<span class="es">Depto.</span></th><th>상태<span class="es">Estatus</span></th><th>권한<span class="es">Rol</span></th><th>최근 접속<span class="es">Último acceso</span></th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card" style="margin-top:12px" id="alCard"><h3><span>신규 불량 알림 (이 기기)<span class="es">Alertas de nuevos defectos (este dispositivo)</span></span><span class="ct" id="alSt"></span></h3>
+    <p class="mu" style="margin:0 0 10px;font-size:14px">켜 두면 다른 사람이 불량을 등록할 때 팝업·경보음·진동·시스템 알림이 옵니다. 앱이 열려 있으면 10초 안에, 앱을 닫아도 푸시로 알려 줍니다. 경보음은 <b>확인</b>을 누를 때까지 20초마다 반복되고, 누가 언제 확인했는지 기록됩니다.<span class="es">Al activarlo, cuando otra persona registre un defecto aparecerá un aviso con sonido, vibración y notificación del sistema: en 10 s con la app abierta y por push con la app cerrada. El sonido se repite cada 20 s hasta pulsar <b>Confirmar</b>, y se registra quién confirmó y cuándo.</span></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="button" data-alon>알림 켜기<span class="es">Activar</span></button><button class="btn" type="button" id="alTest">소리·알림 테스트<span class="es">Probar sonido y aviso</span></button><button class="btn" type="button" id="alOff">알림 끄기<span class="es">Desactivar</span></button></div>
+    <p class="mu" style="margin:10px 0 0;font-size:12.5px">휴대폰: 무음/방해금지 모드에서는 소리가 나지 않습니다. iPhone은 Safari 공유 → <b>홈 화면에 추가</b> 후 그 아이콘으로 열어야 푸시가 옵니다 (iOS 16.4 이상).<span class="es">Celular: en modo silencio/No molestar no suena. En iPhone: Safari → Compartir → <b>Agregar a inicio</b> y abrir desde ese ícono para recibir push (iOS 16.4+).</span></p>
   </div>
   <div class="card" style="margin-top:12px"><h3><span>이 기기 · 서버 설정<span class="es">Este dispositivo · Servidor</span></span></h3>
     <div class="kv"><label>기기 이름 · Dispositivo<input id="cfgName" readonly></label><label>상태 · Estatus<input id="cfgSt" readonly></label>
@@ -405,6 +429,8 @@ table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
 </style>
 <div class="lb" id="lb"><img id="lbImg" alt="불량 사진 확대 / Foto ampliada"></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="alm" id="alm" role="alertdialog" aria-modal="true" aria-labelledby="almT"><div class="box"><h2 id="almT">🚨 신규 불량 등록<span class="es">Nuevo defecto registrado</span></h2><div id="almL"></div>
+ <div class="ft"><button class="btn" type="button" id="almMute">소리 끄기 (5분)<span class="es">Silenciar 5 min</span></button><button class="btn pri" type="button" id="almAll">모두 확인<span class="es">Confirmar todo</span></button></div></div></div>
 <div class="mdl" id="mdl"><div class="card"><p id="mdlTxt" style="margin:0 0 14px"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="mdlNo">취소 · Cancelar</button><button class="btn acc" id="mdlYes">확인 · Aceptar</button></div></div></div>
 <span id="probe" style="display:none"></span>
 <datalist id="dlProd"></datalist><datalist id="dlPart"></datalist><datalist id="dlCust"></datalist><datalist id="dlLine"></datalist><datalist id="dlSup"></datalist><datalist id="dlType"></datalist>
@@ -415,8 +441,8 @@ table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const B=(k,e)=>`${k}<span class="es">${e}</span>`,BI=(k,e)=>`${k} <span class="es i">${e}</span>`,T=(k,e)=>`${k} / ${e}`;
-const STG=[{k:'IQC',n:'IQC',f:'수입검사',e:'Inspección de recibo'},{k:'LQC',n:'LQC',f:'공정검사',e:'Inspección en proceso'},{k:'OQC',n:'OQC',f:'출하검사',e:'Inspección final'},{k:'CUS',n:'고객',f:'고객 불량',e:'Reclamo de cliente'}];
-const SN=Object.fromEntries(STG.map(s=>[s.k,s.k==='CUS'?'고객·Cliente':s.n]));
+const STG=[{k:'IQC',n:'IQC',f:'수입검사',e:'Inspección de recibo'},{k:'LQC',n:'LQC',f:'사출 공정검사',e:'Inspección en proceso (inyección)'},{k:'ASM',n:'ASM',f:'조립공정',e:'Línea de ensamble'},{k:'OQC',n:'OQC',f:'출하검사',e:'Inspección final'},{k:'CUS',n:'고객',f:'고객 불량',e:'Reclamo de cliente'}];
+const SN=Object.fromEntries(STG.map(s=>[s.k,s.k==='CUS'?'고객·Cliente':s.k==='ASM'?'조립·Ensamble':s.n]));
 const STA=[['open','등록','Registrado'],['analysis','분석중','En análisis'],['cm','대책수립','Contramedida'],['fup','F/up','Seguimiento'],['verify','효과검증','Verificación'],['closed','종결','Cerrado']];
 const STN=Object.fromEntries(STA.map(x=>[x[0],x]));const stH=k=>{const x=STN[k]||STN.open;return BI(x[1],x[2])},stT=k=>{const x=STN[k]||STN.open;return T(x[1],x[2])};
 const DEPT=[['생산','Producción'],['물류','Logística'],['품질','Calidad'],['금형','Moldes'],['설비','Mantenimiento'],['구매','Compras']];const DE=Object.fromEntries(DEPT);
@@ -671,7 +697,8 @@ function rDetail(){const d=dById(detailId),el=$('#v-detail');if(!d){el.innerHTML
     <h3 style="margin-top:16px">${B('효과 검증','Verificación de efectividad')}</h3><div class="kv">${fld('verifyDate','검증일','Fecha de verificación','date')}<label>${B('재발 여부','Reincidencia')}<select data-f="recur">${opt([['','미확인 / Sin confirmar'],['no','재발 없음 / Sin reincidencia'],['yes','재발 / Reincidió']],d.recur||'')}</select></label>
     <label class="s2">${B('검증 결과','Resultado de verificación')}<textarea data-f="verify" rows="2" placeholder="대책 후 불량률, 추적 Lot, 고객 확인 / Tasa después de la acción, lotes, confirmación del cliente">${h(d.verify)}</textarea></label></div></div>
   </div></fieldset>
-  <div class="card" style="margin-top:12px"><h3>${B('이력','Historial')}</h3><ol class="hist">${(d.history||[]).map(x=>`<li>${new Date(x.at).toLocaleString('ko-KR')} · ${stH(x.s)}${x.by?` · <span data-uid="${h(x.by)}"></span>`:''}</li>`).join('')}</ol></div>`;
+  <div class="card" style="margin-top:12px"><h3>${B('이력','Historial')}</h3><ol class="hist">${(d.history||[]).map(x=>`<li>${new Date(x.at).toLocaleString('ko-KR')} · ${stH(x.s)}${x.by?` · <span data-uid="${h(x.by)}"></span>`:''}</li>`).join('')}</ol>
+  <div class="acks">${B('알림 확인','Alerta confirmada por')}: ${Object.entries(d.acks||{}).sort((a,b)=>a[1]-b[1]).map(([u,t])=>`<span data-uid="${h(u)}"></span> (${new Date(t).toLocaleString('ko-KR')})`).join(', ')||'—'}</div></div>`;
  const lab={};S.dv.forEach(v=>lab[v.id]=v.name);$$('#v-detail [data-uid]').forEach(x=>x.textContent=lab[x.dataset.uid]||'');loadPhotos($('#v-detail'))}
 $('#v-detail').addEventListener('change',async e=>{const t=e.target,d=dById(detailId);if(!d)return;
  if(t.dataset.f){let v=t.value;if(t.type==='number')v=num(v);if(d[t.dataset.f]===v)return;const data={[t.dataset.f]:v};
@@ -796,7 +823,7 @@ function rMaster(){const q=$('#mQ').value.trim().toLowerCase();const L=S.m.filte
  $('#uCard').hidden=!isAdm;
  const stB=v=>v==='approved'?`<span style="color:var(--ok);font-weight:700">${BI('승인','Activo')}</span>`:v==='pending'?`<span style="color:var(--acc);font-weight:700">${BI('대기','Pendiente')}</span>`:BI('중지','Inactivo');
  const lst=[...S.dv].sort((a,b)=>((a.status==='pending'?0:1)-(b.status==='pending'?0:1))||String(a.name).localeCompare(String(b.name)));
- if(isAdm&&!busy($('#uTbl')))$('#uTbl tbody').innerHTML=lst.map(v=>`<tr data-dv="${h(v.id)}"><td><input data-dn value="${h(v.name)}"></td><td><select data-dd>${opt([['','—'],...DEPT.map(([k,e])=>[k,T(k,e)])],v.dept||'')}</select></td><td>${stB(v.status)}</td><td>${v.role==='admin'?BI('관리자','Admin'):BI('사용자','Usuario')}</td><td class="mu" style="font-size:13px">${v.lastSeen?new Date(Number(v.lastSeen)).toLocaleString('ko-KR'):''}</td>
+ if(isAdm&&!busy($('#uTbl')))$('#uTbl tbody').innerHTML=lst.map(v=>`<tr data-dv="${h(v.id)}"><td><input data-dn value="${h(v.name)}">${v.subs?`<small class="mu"> 🔔 푸시 ${v.subs}</small>`:''}</td><td><select data-dd>${opt([['','—'],...DEPT.map(([k,e])=>[k,T(k,e)])],v.dept||'')}</select></td><td>${stB(v.status)}</td><td>${v.role==='admin'?BI('관리자','Admin'):BI('사용자','Usuario')}</td><td class="mu" style="font-size:13px">${v.lastSeen?new Date(Number(v.lastSeen)).toLocaleString('ko-KR'):''}</td>
   <td style="white-space:nowrap">${v.status!=='approved'?`<button class="btn sm pri" data-dvs="approved">승인 · Autorizar</button> `:''}${v.status!=='disabled'?`<button class="btn sm" data-dvs="disabled">중지 · Desactivar</button> `:''}${v.id!==myUid?`<button class="btn sm" data-dvrole>${v.role==='admin'?'사용자로 · A usuario':'관리자로 · A admin'}</button> <button class="ib" data-dvdel aria-label="삭제 / Borrar">×</button>`:''}</td></tr>`).join('')||`<tr><td colspan="6" class="mu" style="padding:16px">${B('등록된 기기가 없습니다.','No hay dispositivos.')}</td></tr>`;
  $('#cfgName').value=me?.name||(DEMO()?'데모 · Demo':'');$('#cfgSt').value=DEMO()?'데모 모드 / Modo demo':!CFG.token?'미등록 / Sin registro':me?({approved:'승인 / Activo',pending:'대기 / Pendiente',disabled:'중지 / Inactivo'}[me.status]||me.status)+(isAdm?' · 관리자 / Admin':''):'';
  if(document.activeElement!==$('#cfgApi'))$('#cfgApi').value=CFG.api||''}
@@ -857,7 +884,7 @@ $('#dDelS').onclick=async()=>{const all=[['defects',S.d],['actions',S.a],['inspe
 let loading=false;
 let since=0;const KS=[['defects','d'],['actions','a'],['inspections','i'],['trees','t'],['master','m']];
 async function refresh(full){if(loading)return;if(!DEMO()&&!CFG.token){userReady=true;render();return}loading=true;
- try{const j=await api('load',{since:full?0:since});netErr='';me=j.me;myUid=me.id;isAdm=me.role==='admin';
+ try{const j=await api('load',{since:full?0:since,dev:view==='master'?1:0});netErr='';me=j.me;myUid=me.id;isAdm=me.role==='admin';
   if(!j.defects){S.d=[];S.a=[];S.i=[];S.t=[];S.m=[];S.dv=[];since=0}
   else if(j.full||!since){KS.forEach(([c,k])=>S[k]=norm(j[c]));S.dv=j.devices||[];since=j.now||0}
   else{KS.forEach(([c,k])=>norm(j[c]).forEach(o=>{const i=S[k].findIndex(x=>x.id===o.id);if(i>=0)S[k][i]=o;else S[k].push(o)}));
@@ -866,16 +893,16 @@ async function refresh(full){if(loading)return;if(!DEMO()&&!CFG.token){userReady
   $('#conn').innerHTML=B(`${DEMO()?'데모':'동기화'} ${tm} · 불량 ${S.d.length}건`,`${DEMO()?'Demo':'Sincronizado'} ${tm} · ${S.d.length} defectos`)}
  catch(e){netErr=e.message||'error';if(e.code==='no_token'){CFG.token='';saveCfg();me=null}$('#conn').innerHTML=B('서버 연결 실패','Sin conexión al servidor')}
  finally{loading=false;userReady=true}
- if(view==='tree'&&!remoteTree()){lists();gate();return}render()}
+ if(view==='tree'&&!remoteTree()){lists();gate();return}render();alertCheck()}
 function norm(L){return(L||[]).map(o=>{o={...o};['date','stage','product','defectType','status','pn','id'].forEach(f=>{if(o[f]!=null&&typeof o[f]!=='string')o[f]=String(o[f])});if(typeof o.date!=='string')o.date='';if(typeof o.stage!=='string')o.stage='';return o})}
 
 /* ---------- demo mode (no server) ---------- */
 const DEMO_ME={id:'dv-demo',name:'데모 기기 · Demo',dept:'품질',status:'approved',role:'admin'};const DPH={};let seeded=false;
 function demoSeed(){if(seeded)return;seeded=true;const P=[['DT-4410','Door Trim LH','OEM-A','#7 850T'],['CL-2205','Console Lid','OEM-A','#5 450T'],['AV-1180','Air Vent Bezel','OEM-B','#3 280T'],['GB-3307','Glove Box Housing','OEM-A','#9 650T']];
  S.m=P.map((p,i)=>({id:'dm'+i,pn:p[0],name:p[1],customer:p[2],line:p[3],sample:true}));
- const TY=['수축(Sink mark)','버(Flash)','이물/흑점','미성형(Short shot)','찍힘/스크래치','은줄(Silver streak)'],ST=['IQC','LQC','OQC','CUS'],SS=['open','analysis','cm','fup','verify','closed'];
+ const TY=['수축(Sink mark)','버(Flash)','이물/흑점','미성형(Short shot)','찍힘/스크래치','은줄(Silver streak)'],ST=['IQC','LQC','OQC','CUS','ASM'],SS=['open','analysis','cm','fup','verify','closed'];
  const now=new Date();const dd=k=>{const d=new Date(now);d.setDate(d.getDate()-k);return ymd(d)};
- for(let k=0;k<26;k++){const p=P[(k*3)%4],st=ST[k%7===0?3:k%5===0?0:k%3===0?2:1],n=st==='CUS'?5+k:60+((k*37)%400),date=dd(3+k*4);
+ for(let k=0;k<26;k++){const p=P[(k*3)%4],st=ST[k%7===0?3:k%5===0?0:k%3===0?2:k%4===0?4:1],n=st==='CUS'?5+k:60+((k*37)%400),date=dd(3+k*4);
   S.d.push({id:'dd'+k,no:`${st}-${date.slice(2,4)}${date.slice(5,7)}-D${String(k).padStart(3,'0')}`,stage:st,date,product:p[0],partName:p[1],customer:p[2],line:p[3],severity:k%9===0?'A':'B',defectType:TY[(k*5)%6],ngQty:n,inspQty:st==='CUS'?0:3500,
    reporter:['Galaxy A54 - Luis H.','Moto G - María S.','iPhone - Jorge T.'][k%3],reporterId:'dv'+(k%3),desc:'데모 데이터 · Dato de ejemplo',status:k<6?SS[k%4]:'closed',closedAt:k<6?'':dd(k*4-3),rootCat:k<6&&k%2?'':['Machine','Method','Material','Man'][k%4],why:['','','','',''],photos:[],history:[{s:'open',at:Date.now()-k*4*864e5,by:'dv'+(k%3)}],createdAt:Date.now()-k*4*864e5,sample:true})}
  S.d.slice(0,8).forEach((d,i)=>{S.a.push({id:'da'+i,defectId:d.id,defNo:d.no,kind:i%2?'long':'short',dept:['생산','물류','품질','금형'][i%4],task:'데모 대책 · Acción de ejemplo '+(i+1),owner:['Luis H.','Diana L.','Jorge T.','Roberto G.'][i%4],due:dd(i*3-8),status:i%3===0?'done':'open',result:'',sample:true})});
@@ -887,11 +914,73 @@ async function demoApi(action,p){await new Promise(r=>setTimeout(r,60));demoSeed
  if(action==='photo'){const id='ph'+newId();DPH[id]=p.dataUrl;return{id}}
  if(action==='getPhoto'){if(!DPH[p.id])throw Object.assign(new Error('none'),{code:'server'});return{dataUrl:DPH[p.id]}}
  if(action==='device'){const v=S.dv.find(x=>x.id===p.id);if(p.remove)S.dv=S.dv.filter(x=>x!==v);else if(v)Object.assign(v,p.status?{status:p.status}:{},p.role?{role:p.role}:{},p.name?{name:p.name}:{},p.dept!==undefined?{dept:p.dept}:{});return{}}
+ if(action==='ack'){const d=S.d.find(x=>x.id===p.id);if(d){d.acks={...(d.acks||{}),[DEMO_ME.id]:Date.now()}}return{row:d}}
+ if(action==='vapid')return{key:''};
  if(action==='register'||action==='adminLogin')return{token:'demo',me:DEMO_ME};return{}}
+
+/* ===== 신규 불량 알림 / Alertas de nuevos defectos ===== */
+const AL_KEY='samm-qms-alert';
+let AL=(()=>{try{return JSON.parse(localStorage.getItem(AL_KEY))||{}}catch(e){return{}}})();
+const saveAL=()=>{try{localStorage.setItem(AL_KEY,JSON.stringify(AL))}catch(e){}};
+let actx=null,swReg=null,lastChime=0,muteUntil=0,flashT=null;const seenN=new Set(),baseTitle=document.title;
+function chime(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
+ const t0=actx.currentTime+.02;[[988,0],[1319,.2],[988,.4],[1319,.6],[988,.8],[1319,1]].forEach(([f,d])=>{const o=actx.createOscillator(),g=actx.createGain();
+  o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.35,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.18);
+  o.connect(g).connect(actx.destination);o.start(t0+d);o.stop(t0+d+.2)})}catch(e){}
+ try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}}
+const isQE=()=>!!(me&&me.dept==='품질');
+const rid=d=>d.reporterId||d.reporterUid||'';
+function unread(){if(!AL.on||!me||me.status!=='approved')return[];
+ return S.d.filter(d=>(d.createdAt||0)>(AL.since||0)&&rid(d)!==me.id&&!(d.acks&&d.acks[me.id])).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))}
+async function getReg(){if(swReg)return swReg;if(!('serviceWorker'in navigator)||DEMO())return null;try{swReg=await navigator.serviceWorker.register('sw.js');return swReg}catch(e){return null}}
+const u8=k=>{const b=atob((k+'='.repeat((4-k.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+const pushOK=()=>'PushManager'in window&&'Notification'in window;
+async function subscribePush(){const reg=await getReg();if(!reg||!pushOK()||Notification.permission!=='granted')return false;
+ try{const{key}=await api('vapid');if(!key)return false;let s=await reg.pushManager.getSubscription();
+  if(s&&s.options&&s.options.applicationServerKey){const cur=new Uint8Array(s.options.applicationServerKey),k=u8(key);if(cur.length!==k.length||cur.some((v,i)=>v!==k[i])){await s.unsubscribe();s=null}}
+  if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(key)});
+  await api('subscribe',{sub:s.toJSON()});AL.push=1;saveAL();return true}catch(e){AL.push=0;saveAL();return false}}
+async function alertOn(){chime();AL.on=1;if(!AL.since)AL.since=Date.now();saveAL();
+ let perm='unsupported';if('Notification'in window){try{perm=await Notification.requestPermission()}catch(e){perm=Notification.permission}}
+ const pushed=perm==='granted'&&await subscribePush();
+ toast(pushed?T('알림 켜짐 (팝업·소리·푸시)','Alertas activadas (aviso, sonido y push)'):perm==='denied'?T('알림 켜짐 — 시스템 알림이 차단되어 앱을 열어 둬야 합니다','Alertas activadas — notificaciones bloqueadas: mantenga la app abierta'):T('알림 켜짐 (앱이 열려 있을 때)','Alertas activadas (con la app abierta)'));
+ alertUI();lastPoll=0}
+async function alertOff(){AL.on=0;saveAL();try{const reg=await getReg(),s=reg&&await reg.pushManager.getSubscription();if(s){await api('unsubscribe',{endpoint:s.endpoint});await s.unsubscribe()}}catch(e){}
+ AL.push=0;saveAL();alertUI();toast(T('알림을 껐습니다','Alertas desactivadas'))}
+function alertUI(){const on=!!AL.on,U=unread(),n=U.length;
+ $('#bellN').hidden=!n;$('#bellN').textContent=n>99?'99+':n;$('#bell').classList.toggle('ring',n>0);$('#bellOff').hidden=on||!me||me.status!=='approved';
+ $('#alBar').hidden=on||!isQE()||me.status!=='approved';
+ const perm='Notification'in window?Notification.permission:'—';
+ $('#alSt').textContent=on?(AL.push?'● 켜짐 · Activo (푸시 push ✓)':`● 켜짐 · Activo (${perm==='denied'?'시스템 알림 차단 · bloqueado':'앱 열림 시 · app abierta'})`):'○ 꺼짐 · Inactivo';
+ $('#alSt').style.color=on?'var(--ok)':'var(--mu)';
+ if(n&&on){$('#almL').innerHTML=U.slice(0,20).map(d=>`<div class="it" style="--c:${stc(d.stage)}"><div><b>${h(SN[d.stage]||d.stage)} · ${h(d.product)} · ${h(tyT(d.defectType))}</b><br><small>${h(d.no||'')} · NG ${fmt(num(d.ngQty))} EA · ${h(d.reporter||'')} · ${new Date(d.createdAt).toLocaleString('ko-KR')}</small></div>
+  <div style="display:flex;gap:6px"><button class="btn sm" type="button" data-alv="${h(d.id)}">보기 · Ver</button><button class="btn sm pri" type="button" data-alk="${h(d.id)}">확인 · Confirmar</button></div></div>`).join('')+(n>20?`<p class="mu">+${n-20}</p>`:'');
+  $('#alm').classList.add('on');
+  if(!flashT)flashT=setInterval(()=>{const k=unread().length;document.title=k&&document.title===baseTitle?`(${k}) 🚨 신규 불량 · Nuevo defecto`:baseTitle},1000)}
+ else{$('#alm').classList.remove('on');if(flashT){clearInterval(flashT);flashT=null}document.title=baseTitle}}
+function alertCheck(){if(!$('#bell'))return;const U=unread();alertUI();if(!U.length)return;
+ const fresh=U.filter(d=>!seenN.has(d.id));fresh.forEach(d=>seenN.add(d.id));
+ const now=Date.now();if(now>muteUntil&&(fresh.length||now-lastChime>=20000)){lastChime=now;chime()}
+ if(fresh.length&&document.visibilityState!=='visible'&&'Notification'in window&&Notification.permission==='granted'){const d=fresh[0];
+  const body=`${SN[d.stage]||d.stage} · ${d.product||''} · ${tyT(d.defectType)}${fresh.length>1?` (+${fresh.length-1})`:''}`;
+  getReg().then(reg=>reg?reg.showNotification('🚨 신규 불량 · Nuevo defecto',{body,tag:'samm-new',renotify:true,requireInteraction:true,icon:'icon-192.png',badge:'icon-192.png',vibrate:[400,150,400]}):new Notification('🚨 신규 불량 · Nuevo defecto',{body})).catch(()=>{})}}
+async function ackDef(ids){for(const id of ids){try{const j=await api('ack',{id});if(j.row)patch('defects',id,j.row)}catch(e){toast(T('확인 저장 실패','Error al confirmar'))}}alertUI()}
+document.addEventListener('click',e=>{if(e.target.closest('[data-alon]'))alertOn()});
+$('#alOff').onclick=alertOff;
+$('#alTest').onclick=async()=>{chime();if('Notification'in window&&Notification.permission==='granted'){const reg=await getReg();if(AL.push&&!DEMO()){try{await api('pushTest');toast(T('푸시 테스트 발송 — 몇 초 안에 알림이 와야 합니다','Push de prueba enviado — debe llegar en segundos'));return}catch(e){}}
+ (reg?reg.showNotification('🔔 테스트 · Prueba',{body:'SAMM QMS',tag:'samm-test'}):Promise.resolve(new Notification('🔔 테스트 · Prueba'))).catch(()=>{})}};
+$('#bell').onclick=()=>{if(unread().length)$('#alm').classList.add('on');else location.hash='#master'};
+$('#almL').addEventListener('click',e=>{const k=e.target.closest('[data-alk]'),v=e.target.closest('[data-alv]');
+ if(k)ackDef([k.dataset.alk]);if(v){ackDef([v.dataset.alv]);$('#alm').classList.remove('on');location.hash='#d-'+v.dataset.alv}});
+$('#almAll').onclick=()=>ackDef(unread().map(d=>d.id));
+$('#almMute').onclick=()=>{muteUntil=Date.now()+300000;toast(T('5분간 소리를 끕니다 (팝업은 유지)','Sonido silenciado 5 min (el aviso sigue)'))};
+if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.t==='push'){lastPoll=Date.now();refresh()}});
+setInterval(()=>{if(AL.on&&unread().length)alertCheck()},5000);
+if(AL.on&&!DEMO()&&'Notification'in window&&Notification.permission==='granted')getReg().then(()=>subscribePush());
 
 route();
 refresh();
-setInterval(()=>{if(document.visibilityState==='visible'&&!DEMO()&&!dirty)refresh()},60000);
+let lastPoll=Date.now();setInterval(()=>{if(DEMO()||dirty)return;const vis=document.visibilityState==='visible';if(!vis&&!AL.on)return;if(Date.now()-lastPoll>=(AL.on?10000:60000)){lastPoll=Date.now();refresh()}},5000);
 setInterval(()=>{if(!DEMO())since=0},1800000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!DEMO())refresh()});
 window.addEventListener('beforeunload',flush);
