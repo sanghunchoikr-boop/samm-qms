@@ -445,7 +445,7 @@ const STG=[{k:'IQC',n:'IQC',f:'수입검사',e:'Inspección de recibo'},{k:'LQC'
 const SN=Object.fromEntries(STG.map(s=>[s.k,s.k==='CUS'?'고객·Cliente':s.k==='ASM'?'조립·Ensamble':s.n]));
 const STA=[['open','등록','Registrado'],['analysis','분석중','En análisis'],['cm','대책수립','Contramedida'],['fup','F/up','Seguimiento'],['verify','효과검증','Verificación'],['closed','종결','Cerrado']];
 const STN=Object.fromEntries(STA.map(x=>[x[0],x]));const stH=k=>{const x=STN[k]||STN.open;return BI(x[1],x[2])},stT=k=>{const x=STN[k]||STN.open;return T(x[1],x[2])};
-const DEPT=[['생산','Producción'],['물류','Logística'],['품질','Calidad'],['금형','Moldes'],['설비','Mantenimiento'],['구매','Compras']];const DE=Object.fromEntries(DEPT);
+const DEPT=[['생산','Producción'],['물류','Logística'],['품질','Calidad'],['금형','Moldes'],['설비','Mantenimiento'],['구매','Compras'],['법인장','Dirección General']];const DE=Object.fromEntries(DEPT);
 const dT=d=>DE[d]?T(d,DE[d]):d;
 const M4=[['Man','사람','Mano de obra'],['Machine','설비·금형','Máquina'],['Material','재료','Material'],['Method','방법','Método'],['Measurement','측정','Medición'],['Environment','환경','Medio ambiente']];
 const ACS=[['open','미착수 / Pendiente'],['doing','진행 / En proceso'],['done','완료 / Terminado']];
