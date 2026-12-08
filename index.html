@@ -152,6 +152,7 @@ main{padding:20px max(4vw,14px) 60px;max-width:1320px;margin:0 auto}
 @media(max-width:760px){.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.form .s2,.form .s4{grid-column:1/-1}}
 .stgpick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .stgpick label{border:1px solid var(--ln);border-top:5px solid var(--c);border-radius:10px;padding:10px;cursor:pointer;font-weight:700;display:block;background:var(--pn)}
+.drop{display:grid;place-items:center;gap:2px;text-align:center;border:2px dashed var(--ln);border-radius:12px;padding:22px 12px;cursor:pointer;margin-top:4px}.drop:hover,.drop.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent)}.drop b{font-size:16px}
 .dtm{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6px}.stgpick input{display:none}.stgpick label:has(input:checked){background:var(--soft);outline:2px solid var(--c)}
 .stgpick small{display:block;font-weight:400;color:var(--mu);font-size:12px;line-height:1.3}
 @media(max-width:600px){.stgpick{grid-template-columns:1fr 1fr}}
@@ -316,11 +317,18 @@ table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
       <label>품번 · No. de parte<input name="product" list="dlProd" required></label>
       <label>검사(출하) 수량 · Cantidad<input type="number" name="qty" min="0" required inputmode="numeric"></label></div>
       <button class="btn pri" style="margin-top:12px">저장<span class="es">Guardar</span></button></form>
-    <form class="card" id="inBulk"><h3><span>일괄 붙여넣기 (엑셀에서 복사)<span class="es">Pegar desde Excel</span></span></h3>
+    <div class="card" id="inUpCard"><h3><span>엑셀 파일 업로드<span class="es">Subir archivo de Excel</span></span><button class="btn sm" type="button" id="inTpl">양식 받기<span class="es">Plantilla</span></button></h3>
+      <label class="drop" id="inDrop"><input type="file" id="inFile" accept=".xlsx,.xls,.xlsm,.csv" hidden><b>📄 엑셀 파일 선택 또는 끌어놓기</b><span class="es">Elegir o arrastrar archivo (.xlsx · .xls · .csv)</span></label>
+      <p class="mu" style="font-size:12.5px;margin:8px 0 0">지금 쓰는 엑셀 양식 그대로 올리세요. 날짜·단계·품번·수량 열을 제목으로 자동으로 찾고, 못 찾은 열은 미리보기에서 지정합니다(다음부터 기억). 같은 날짜·단계·품번 행은 합산해 저장하며 기존 값은 덮어씁니다.<span class="es">Suba su formato actual. Las columnas fecha, etapa, parte y cantidad se detectan por título; las que falten se asignan en la vista previa (se recuerdan). Filas repetidas se suman y sobrescriben lo existente.</span></p>
+      <details style="margin-top:10px"><summary class="mu" style="cursor:pointer;font-size:13px">텍스트로 붙여넣기 · Pegar texto</summary><form id="inBulk" style="margin-top:8px">
       <textarea id="inTxt" rows="5" placeholder="날짜, 단계, 품번, 수량 / fecha, etapa, parte, cantidad&#10;2026-12-01, LQC, DT-4410, 12500"></textarea>
       <p class="mu" style="font-size:12px;margin:6px 0">구분자: 쉼표 또는 탭 · 단계: IQC / LQC / ASM(조립) / OQC / CUS<span class="es">Separador: coma o tabulador · Etapa: IQC / LQC / ASM (ensamble) / OQC / CUS</span></p>
-      <button class="btn pri">일괄 저장<span class="es">Guardar todo</span></button></form>
+      <button class="btn pri">일괄 저장<span class="es">Guardar todo</span></button></form></details></div>
   </div></fieldset>
+  <div class="card" id="inMap" hidden style="margin-top:12px"><h3><span>업로드 미리보기 · 열 지정<span class="es">Vista previa · Asignar columnas</span></span><span class="mu" id="inFn" style="font-size:13px;font-weight:400"></span></h3>
+    <div class="flt" id="inMapF"></div><p id="inSum" style="margin:0 0 10px"></p>
+    <div class="scroll"><table class="t" id="inPv"></table></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" type="button" id="inCancel">취소<span class="es">Cancelar</span></button><button class="btn pri" type="button" id="inGo">저장<span class="es">Guardar</span></button></div></div>
   <div class="card" style="margin-top:12px"><h3><span>입력 내역<span class="es">Registros</span></span><label class="mu" style="font-size:13px;font-weight:400;display:flex;gap:6px;align-items:center">월 · Mes<input type="month" id="inMon" style="width:auto;min-height:34px;padding:4px 6px"></label></h3>
     <div class="scroll"><table class="t stack" id="inTbl"><thead><tr><th>날짜<span class="es">Fecha</span></th><th>단계<span class="es">Etapa</span></th><th>품번<span class="es">Parte</span></th><th class="num">수량<span class="es">Cantidad</span></th><th></th></tr></thead><tbody></tbody></table></div></div>
 </section>
@@ -810,6 +818,84 @@ $('#inForm').addEventListener('submit',async e=>{e.preventDefault();if(!guard())
 $('#inBulk').addEventListener('submit',async e=>{e.preventDefault();if(!guard())return;const rows=$('#inTxt').value.split(/\n/).map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(r=>r.length>=4&&/^\d{4}-\d{2}-\d{2}$/.test(r[0]));
  const bad=rows.filter(r=>!SN[r[1].toUpperCase()]);if(!rows.length||bad.length){toast(bad.length?T(`단계 값 오류 ${bad.length}행`,`Etapa inválida en ${bad.length} filas`):T('입력 형식을 확인하세요','Revise el formato'));return}
  let n=0;try{for(const r of rows){await upsertInsp({date:r[0],stage:r[1].toUpperCase(),product:r[2],qty:num(r[3].replace(/[^\d.]/g,''))});n++}$('#inTxt').value='';toast(T(`${n}행 저장`,`${n} filas guardadas`))}catch(x){toast(`${n} → `+errMsg(x))}});
+/* ---------- 검사실적 엑셀 업로드 / Carga de Excel ---------- */
+let UP=null;const MAPK='samm-qms-inmap';
+const SYN={date:['검사일','검사 일자','날짜','일자','생산일','출하일','date','fecha','día','dia'],stage:['검사단계','단계','공정','구분','stage','etapa','proceso'],
+ product:['품번','부품번호','p/n','part no','no. de parte','número de parte','numero de parte','no de parte','parte','part','pn','item'],
+ qty:['검사수량','검사 수량','검사량','출하수량','생산수량','수량','inspeccionad','cantidad','qty','quantity','piezas']};
+const FK=[['date','날짜','Fecha'],['stage','단계','Etapa'],['product','품번','No. de parte'],['qty','검사수량','Cantidad']];
+const nk=v=>String(v??'').toLowerCase().replace(/\s+/g,' ').trim();
+const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
+function stageOf(v){const s=nk(v);if(!s)return'';const u=s.toUpperCase();if(SN[u])return u;
+ if(/고객|cliente|claim|reclamo/.test(s))return'CUS';if(/조립|ensam|assy|asm/.test(s))return'ASM';if(/수입|iqc|recib|incoming/.test(s))return'IQC';
+ if(/출하|oqc|final|embarq/.test(s))return'OQC';if(/공정|사출|lqc|ipqc|pqc|proceso|inyec/.test(s))return'LQC';return''}
+function dateOf(v){let y,m,d;
+ if(typeof v==='number'&&v>20000&&v<80000){const t=new Date(Math.round((v-25569)*864e5));y=t.getUTCFullYear();m=t.getUTCMonth()+1;d=t.getUTCDate()}
+ else{const s=String(v??'').trim();let x=s.match(/^(\d{4})[-/.년 ]+(\d{1,2})[-/.월 ]+(\d{1,2})/);if(x){y=+x[1];m=+x[2];d=+x[3]}
+  else if((x=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/))){y=+x[3];m=+x[2];d=+x[1]}else return''}
+ const t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d?`${y}-${pad(m)}-${pad(d)}`:''}
+const qtyOf=v=>{if(typeof v==='number')return v;const s=String(v??'').replace(/[,\s]/g,'').replace(/EA$/i,'');return s===''||isNaN(+s)?NaN:+s};
+function autoMap(hdr){const map={},used=new Set();for(const[k]of FK){for(const syn of SYN[k]){const i=hdr.findIndex((h0,j)=>!used.has(j)&&nk(h0).includes(syn));if(i>=0){map[k]=i;used.add(i);break}}}return map}
+function findHdr(rows){let best=-1,bs=1;rows.slice(0,15).forEach((r,i)=>{const sc=Object.keys(autoMap(r.map(String))).length;if(sc>bs){bs=sc;best=i}});return best}
+function upSheet(name){const ws=UP.wb.Sheets[name];UP.sheet=name;UP.off=ws['!ref']?XLSX.utils.decode_range(ws['!ref']).s.r:0;UP.rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:'',blankrows:true});
+ UP.hr=findHdr(UP.rows);upHdr()}
+function upHdr(){const w=Math.max(0,...UP.rows.slice(0,50).map(r=>r.length));UP.hdr=Array.from({length:w},(_,i)=>UP.hr>=0?String(UP.rows[UP.hr][i]??'').trim():'');
+ const sig=UP.hdr.join('|');let saved={};try{saved=JSON.parse(localStorage.getItem(MAPK)||'{}')}catch(e){}
+ UP.map=saved[sig]||{...autoMap(UP.hdr)};UP.fixDate=UP.fixDate||today();UP.fixStage=UP.fixStage||'LQC';upUI()}
+function upParse(){const M=UP.map,R=[];const body=UP.rows.slice(UP.hr+1);
+ body.forEach((r,ix)=>{const g=k=>M[k]==='fix'?(k==='date'?UP.fixDate:UP.fixStage):M[k]===undefined||M[k]===''?'':r[M[k]];
+  const pRaw=String(g('product')).trim(),qRaw=g('qty');const line=UP.off+UP.hr+2+ix;
+  if(!pRaw&&(qRaw===''||qRaw==null))return;
+  if(/^(합계|소계|총계|total|subtotal|sum)$/i.test(pRaw.replace(/\s/g,'')))return;
+  const o={line,date:M.date==='fix'?UP.fixDate:dateOf(g('date')),stage:M.stage==='fix'?UP.fixStage:stageOf(g('stage')),product:pRaw,qty:qtyOf(qRaw),err:[]};
+  if(qRaw===''||qRaw==null){o.skip=1;R.push(o);return}
+  if(!o.date)o.err.push(T('날짜','fecha'));if(!o.stage)o.err.push(T('단계','etapa'));if(!o.product)o.err.push(T('품번','parte'));if(!(o.qty>=0))o.err.push(T('수량','cantidad'));R.push(o)});
+ const ok=R.filter(o=>!o.skip&&!o.err.length),agg=new Map();ok.forEach(o=>{const k=o.date+'|'+o.stage+'|'+o.product;const a=agg.get(k);if(a)a.qty+=o.qty;else agg.set(k,{date:o.date,stage:o.stage,product:o.product,qty:o.qty})});
+ return{R,ok,bad:R.filter(o=>o.err.length),skip:R.filter(o=>o.skip),agg:[...agg.values()]}}
+function upUI(){$('#inMap').hidden=false;$('#inFn').textContent=`${UP.name}`;const M=UP.map;
+ const cols=UP.hdr.map((h0,i)=>[String(i),`${colL(i)}${h0?': '+h0.slice(0,24):''}`]);
+ $('#inMapF').innerHTML=(UP.wb.SheetNames.length>1?`<label>${B('시트','Hoja')}<select id="upSh">${opt(UP.wb.SheetNames.map(n=>[n,n]),UP.sheet)}</select></label>`:'')+
+  `<label>${B('제목 행','Fila de títulos')}<input type="number" id="upHr" min="0" max="50" value="${UP.off+UP.hr+1}" style="width:70px"></label>`+
+  FK.map(([k,ko,es])=>`<label>${B(ko,es)}<select data-upm="${k}">${opt([['','— '+T('선택','elegir')+' —'],...cols,...(k==='date'||k==='stage'?[['fix',T('파일 전체 동일 값','Valor fijo')]]:[])],M[k]===undefined?'':String(M[k]))}</select></label>`+
+   (k==='date'&&M.date==='fix'?`<label>${B('날짜 지정','Fecha fija')}<input type="date" id="upFd" value="${UP.fixDate}"></label>`:'')+
+   (k==='stage'&&M.stage==='fix'?`<label>${B('단계 지정','Etapa fija')}<select id="upFs">${opt(STG.map(s=>[s.k,s.n+' '+T(s.f,s.e)]),UP.fixStage)}</select></label>`:'')).join('');
+ const P=UP.P=upParse();const ex=P.agg.filter(a=>S.i.some(i=>i.date===a.date&&i.stage===a.stage&&i.product===a.product)).length;
+ const ko=`<b>저장 대상 ${fmt(P.agg.length)}건</b> (읽은 행 ${fmt(P.ok.length)}${P.agg.length<P.ok.length?', 같은 날짜·단계·품번 합산':''}${ex?`, 기존 ${ex}건 덮어씀`:''})${P.bad.length?` · <b style="color:#d1242f">오류 ${P.bad.length}행 — 저장 제외</b>`:''}${P.skip.length?` · 수량 빈 행 ${P.skip.length} 건너뜀`:''}`,
+  es=`Por guardar ${fmt(P.agg.length)} (filas válidas ${fmt(P.ok.length)}${P.agg.length<P.ok.length?', repetidas sumadas':''}${ex?`, sobrescribe ${ex}`:''})${P.bad.length?` · Errores ${P.bad.length} (se omiten)`:''}${P.skip.length?` · Sin cantidad ${P.skip.length} (omitidas)`:''}`;
+ $('#inSum').innerHTML=ko+`<span class="es">${es}</span>`;
+  (P.bad.length?` · <b style="color:var(--bad,#d1242f)">${T('오류','Errores')} ${P.bad.length}${T('행 (저장 제외)',' filas (se omiten)')}</b>`:'')+(P.skip.length?` · <span class="mu">${T('수량 빈 행 건너뜀','sin cantidad, omitidas')} ${P.skip.length}</span>`:'');
+ const show=[...P.bad,...P.R.filter(o=>!o.err.length&&!o.skip)].slice(0,30);
+ $('#inPv').innerHTML=`<thead><tr><th>${B('행','Fila')}</th><th>${B('날짜','Fecha')}</th><th>${B('단계','Etapa')}</th><th>${B('품번','Parte')}</th><th class="num">${B('수량','Cantidad')}</th><th>${B('확인','Revisión')}</th></tr></thead><tbody>`+
+  show.map(o=>`<tr${o.err.length?' style="background:color-mix(in srgb,#d1242f 10%,transparent)"':''}><td class="mu">${o.line}</td><td>${h(o.date||'')}</td><td>${o.stage?`<span class="sb" style="--c:${stc(o.stage)}">${SN[o.stage]}</span>`:''}</td><td>${h(o.product)}</td><td class="num">${isNaN(o.qty)?'':fmt(o.qty)}</td><td>${o.err.length?'⚠ '+o.err.map(e=>e.split(' / ')[0]).join(', ')+' 확인<span class="es">Revisar: '+o.err.map(e=>e.split(' / ')[1]||e).join(', ')+'</span>':'✓'}</td></tr>`).join('')+
+  (P.R.length>show.length?`<tr><td colspan="6" class="mu">… ${fmt(P.R.length-show.length)}행 더 · ${fmt(P.R.length-show.length)} filas más</td></tr>`:'')+'</tbody>';
+ $('#inGo').disabled=!P.agg.length;$('#inGo').innerHTML=`${fmt(P.agg.length)}건 저장<span class="es">Guardar ${fmt(P.agg.length)}</span>`}
+async function upFile(f){if(!f)return;if(f.size>15e6){toast(T('파일이 너무 큽니다 (15MB 이하)','Archivo muy grande (máx. 15 MB)'));return}
+ try{await loadX()}catch(e){toast(T('엑셀 모듈을 불러오지 못했습니다','No se pudo cargar el módulo de Excel'));return}
+ try{const buf=await f.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:false});UP={wb,name:f.name};
+  const sh=wb.SheetNames.find(n=>{const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});return findHdr(r)>=0})||wb.SheetNames[0];upSheet(sh);
+  $('#inMap').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){toast(T('파일을 읽지 못했습니다','No se pudo leer el archivo'))}}
+$('#inFile').onchange=e=>{upFile(e.target.files[0]);e.target.value=''};
+{const dz=$('#inDrop');['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on')}));['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on')}));dz.addEventListener('drop',e=>upFile(e.dataTransfer.files[0]))}
+$('#inMapF').addEventListener('change',e=>{const t=e.target;if(!UP)return;
+ if(t.id==='upSh')return upSheet(t.value);if(t.id==='upHr'){UP.hr=Math.max(-1,Math.min(60,(+t.value||0)-UP.off-1));return upHdr()}
+ if(t.id==='upFd'){UP.fixDate=t.value;return upUI()}if(t.id==='upFs'){UP.fixStage=t.value;return upUI()}
+ if(t.dataset.upm){const v=t.value;if(v==='')delete UP.map[t.dataset.upm];else UP.map[t.dataset.upm]=v==='fix'?'fix':+v;upUI()}});
+$('#inCancel').onclick=()=>{UP=null;$('#inMap').hidden=true};
+$('#inGo').onclick=async()=>{if(!UP||!guard())return;const L=UP.P.agg;if(!L.length)return;const btn=$('#inGo');btn.disabled=true;
+ try{const saved=JSON.parse(localStorage.getItem(MAPK)||'{}');saved[UP.hdr.join('|')]=UP.map;localStorage.setItem(MAPK,JSON.stringify(saved))}catch(e){}
+ let n=0,fail=0;const q=[...L];
+ const work=async()=>{while(q.length){const o=q.shift();try{await upsertInsp(o);n++}catch(e){fail++}btn.textContent=`${n+fail}/${L.length}`}};
+ await Promise.all([work(),work(),work(),work()]);
+ const mons=[...new Set(L.map(o=>o.date.slice(0,7)))].sort();$('#inMon').value=mons[mons.length-1];rIn();
+ toast(fail?T(`${n}건 저장, ${fail}건 실패 — 다시 올리면 실패분만 반영됩니다`,`${n} guardados, ${fail} con error — vuelva a subir`):T(`${n}건 저장 완료`,`${n} registros guardados`));
+ if(!fail){UP=null;$('#inMap').hidden=true}else upUI();btn.disabled=false};
+$('#inTpl').onclick=async()=>{try{await loadX()}catch(e){toast(T('엑셀 모듈을 불러오지 못했습니다','No se pudo cargar el módulo de Excel'));return}
+ const t=today(),ws=XLSX.utils.aoa_to_sheet([['날짜 / Fecha','단계 / Etapa','품번 / No. de parte','검사수량 / Cantidad inspeccionada'],[t,'IQC','DT-4410',5000],[t,'LQC','DT-4410',12500],[t,'ASM','DT-4410',12000],[t,'OQC','DT-4410',11800],[t,'CUS','DT-4410',11800]]);
+ ws['!cols']=[{wch:14},{wch:10},{wch:20},{wch:30}];
+ const g=XLSX.utils.aoa_to_sheet([['항목 / Campo','설명 / Descripción'],['날짜 / Fecha','YYYY-MM-DD 또는 엑셀 날짜 / o fecha de Excel (DD/MM/AAAA)'],['단계 / Etapa','IQC(수입) · LQC(사출 공정) · ASM(조립) · OQC(출하) · CUS(고객: 출하수량) — 한글/스페인어 명칭도 인식 / también nombres en español'],['품번 / Parte','Master 품번과 동일하게 / Igual que el maestro'],['검사수량 / Cantidad','숫자 / número (EA)'],['참고 / Nota','열 순서·제목이 달라도 업로드 화면에서 지정 가능. 같은 날짜·단계·품번은 합산 후 기존 값 덮어씀. / El orden de columnas puede variar; filas repetidas se suman y sobrescriben.']]);
+ g['!cols']=[{wch:18},{wch:90}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'검사실적 Inspección');XLSX.utils.book_append_sheet(wb,g,'설명 Guía');
+ save2('검사실적_업로드양식.xlsx',new Uint8Array(XLSX.write(wb,{type:'array',bookType:'xlsx'})))};
+
 function rIn(){const m=$('#inMon').value;const L=S.i.filter(i=>!m||i.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||a.stage.localeCompare(b.stage));
  $('#inTbl tbody').innerHTML=L.map(i=>`<tr><td>${h(i.date)}</td><td><span class="sb" style="--c:${stc(i.stage)}">${SN[i.stage]||h(i.stage)}</span></td><td>${h(i.product)}</td><td class="num">${fmt(i.qty)}</td><td><button class="ib" data-idel="${h(i.id)}" aria-label="삭제 / Borrar">×</button></td></tr>`).join('')||`<tr><td colspan="5" class="mu" style="padding:16px">${B('이 달의 입력이 없습니다.','Sin registros este mes.')}</td></tr>`}
 $('#inMon').onchange=rIn;$('#inTbl').onclick=async e=>{const id=e.target.dataset.idel;if(id&&guard()&&await ask(T('이 검사실적을 삭제할까요?','¿Borrar este registro?')))db.collection('inspections').doc(id).delete().catch(x=>toast(errMsg(x)))};
@@ -906,7 +992,7 @@ function demoSeed(){if(seeded)return;seeded=true;const P=[['DT-4410','Door Trim 
   S.d.push({id:'dd'+k,no:`${st}-${date.slice(2,4)}${date.slice(5,7)}-D${String(k).padStart(3,'0')}`,stage:st,date,product:p[0],partName:p[1],customer:p[2],line:p[3],severity:k%9===0?'A':'B',defectType:TY[(k*5)%6],ngQty:n,inspQty:st==='CUS'?0:3500,
    time:`${String(6+(k*5)%15).padStart(2,'0')}:${String((k*17)%60).padStart(2,'0')}`,reporter:['Galaxy A54 - Luis H.','Moto G - María S.','iPhone - Jorge T.'][k%3],reporterId:'dv'+(k%3),desc:'데모 데이터 · Dato de ejemplo',status:k<6?SS[k%4]:'closed',closedAt:k<6?'':dd(k*4-3),rootCat:k<6&&k%2?'':['Machine','Method','Material','Man'][k%4],why:['','','','',''],photos:[],history:[{s:'open',at:Date.now()-k*4*864e5,by:'dv'+(k%3)}],createdAt:Date.now()-k*4*864e5,sample:true})}
  S.d.slice(0,8).forEach((d,i)=>{S.a.push({id:'da'+i,defectId:d.id,defNo:d.no,kind:i%2?'long':'short',dept:['생산','물류','품질','금형'][i%4],task:'데모 대책 · Acción de ejemplo '+(i+1),owner:['Luis H.','Diana L.','Jorge T.','Roberto G.'][i%4],due:dd(i*3-8),status:i%3===0?'done':'open',result:'',sample:true})});
- for(let m=0;m<4;m++){const d=new Date(now.getFullYear(),now.getMonth()-m,28);const date=ymd(d)>today()?today():ymd(d);P.forEach((p,i)=>ST.forEach((s,j)=>S.i.push({id:`di${m}${i}${j}`,date,stage:s,product:p[0],qty:[15000,38000,37000,36000][j]+i*2000,sample:true})))}
+ for(let m=0;m<4;m++){const d=new Date(now.getFullYear(),now.getMonth()-m,28);const date=ymd(d)>today()?today():ymd(d);P.forEach((p,i)=>ST.forEach((s,j)=>S.i.push({id:`di${m}${i}${j}`,date,stage:s,product:p[0],qty:[15000,38000,37000,36000,37500][j]+i*2000,sample:true})))}
  S.dv=[DEMO_ME,{id:'dv0',name:'Galaxy A54 - Luis H.',dept:'생산',status:'approved',role:'user'},{id:'dv1',name:'Moto G - María S.',dept:'품질',status:'approved',role:'user'},{id:'dv2',name:'iPhone - Jorge T.',dept:'품질',status:'pending',role:'user'}]}
 async function demoApi(action,p){await new Promise(r=>setTimeout(r,60));demoSeed();
  if(action==='load')return{me:DEMO_ME,defects:S.d,actions:S.a,inspections:S.i,trees:S.t,master:S.m,devices:S.dv};
