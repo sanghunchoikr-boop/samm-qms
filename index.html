@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAMM 품질 불량 관리</title>
+<meta name="theme-color" content="#0b1f4b"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+/* ▼ 서버 주소 / URL del servidor — Cloudflare Worker 주소(https://….workers.dev)를 넣고 GitHub 에 올리세요. 비워 두면 데모 모드. */
+window.SAMM_API='https://samm-qms.sanghunchoi-kr.workers.dev';
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 공장 품질실의 업무 도구 — 정확하고 조용하게, 이상 징후만 강하게. 한국어 위, 스페인어 아래.
+   IDEA: 품질 게시판(Quality Wall)의 8D 시트 — 단계별 레인과 원인 트리.
+   PICTURE: 첫 화면은 단계별 불량률 타일과 추이 차트, Logic Tree는 좌→우 원인 가지.
+   COLOUR+TYPE: 옥스퍼드 블루 밴드, 흰 패널, 결과·경고에만 마젠타. Red Hat + Noto Sans KR.
+   LAYOUT: 상단 밴드 내비 → 필터 → KPI → 2열 차트 그리드, 600px 이하 1열. */
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f8,#070f26);--pn:light-dark(#fff,#0e1a3b);--ink:light-dark(#0b1424,#e7ebf5);--mu:light-dark(#596377,#98a4bf);--ln:light-dark(#dce1ea,#24325c);--band:light-dark(#0b1f4b,#040a1c);--acc:light-dark(#e0115f,#ff4f8e);--ok:light-dark(#0d7f57,#43d29c);--wa:light-dark(#a86400,#ffb648);--sIQC:light-dark(#2d5bc9,#7ca3ff);--sLQC:light-dark(#0e8278,#4fd2c5);--sOQC:light-dark(#b97a00,#ffc451);--sCUS:var(--acc);--soft:light-dark(#eef1f7,#13214a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Red Hat Text","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display","Noto Sans KR",sans-serif;line-height:1.15;margin:0;text-wrap:balance}
+h2{font-size:22px}h3{font-size:16px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:9px 10px;font-size:16px;min-height:40px;width:100%}
+input[readonly]{background:var(--soft)}textarea{resize:vertical}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{border:1px solid var(--ln);background:var(--pn);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;font-weight:600;white-space:nowrap;line-height:1.2}
+.btn.pri{background:var(--band);color:#fff;border-color:var(--band)}.btn.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}.btn:disabled{opacity:.5;cursor:default}
+.es{display:block;font-size:.8em;font-weight:400;color:var(--mu);line-height:1.25}.es.i{display:inline}.btn .es{color:inherit;opacity:.8}
+[hidden]{display:none!important}.mu{color:var(--mu)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}fieldset{border:0;margin:0;padding:0;min-width:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--band);color:#fff;padding:14px max(4vw,14px) 0}
+.top .row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.top h1{font-size:20px}.top h1 b{color:#ff4f8e}.top h1 .es{color:#9fb0d8}
+.conn{font-size:13px;opacity:.9;text-align:right}
+.nav{display:flex;gap:2px;margin-top:10px}
+.nav a{flex:none;color:#c9d3ec;text-decoration:none;padding:8px 13px;border-radius:8px 8px 0 0;font-weight:600;font-size:14px;line-height:1.2}
+.nav a .es{color:#8fa0c9;font-size:11px}.nav a.on{background:var(--bg);color:var(--ink)}.nav a.on .es{color:var(--mu)}
+main{padding:20px max(4vw,14px) 60px;max-width:1320px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:16px}
+.card>h3{margin-bottom:10px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.vh{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.vh p{margin:4px 0 0}
+.sample{font-size:12px;color:var(--mu);margin:-6px 0 12px}
+.notice{padding:14px;border:1px dashed var(--ln);border-radius:10px;color:var(--mu);background:var(--pn)}
+.gate{border-left:5px solid var(--acc);background:var(--pn);border-radius:0 12px 12px 0;padding:14px 16px;margin-bottom:14px}
+.gate form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr) auto;gap:8px;margin-top:10px}
+@media(max-width:600px){.gate form{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top">
+  <div class="row"><h1>SAMM <b>QMS</b> · 품질 불량 관리<span class="es">Gestión de defectos de calidad</span></h1><span class="conn" id="conn">데이터 연결 중…<span class="es">Conectando…</span></span></div>
+  <nav class="nav scroll" id="nav">
+    <a href="#dashboard" data-v="dashboard">대시보드<span class="es">Tablero</span></a>
+    <a href="#register" data-v="register">불량 등록<span class="es">Registrar</span></a>
+    <a href="#list" data-v="list">불량 현황<span class="es">Defectos</span></a>
+    <a href="#followup" data-v="followup">대책 F/up<span class="es">Seguimiento</span></a>
+    <a href="#tree" data-v="tree">Logic Tree<span class="es">Árbol lógico</span></a>
+    <a href="#inspect" data-v="inspect">검사실적<span class="es">Inspección</span></a>
+    <a href="#master" data-v="master">Master · 승인<span class="es">Maestro · Usuarios</span></a>
+    <a href="#data" data-v="data">Raw Data<span class="es">Descargas</span></a>
+  </nav>
+</header>
+<main>
+<p class="sample" id="sampleNote" hidden>샘플 데이터가 포함되어 있습니다. Raw Data 탭에서 일괄 삭제할 수 있습니다.<span class="es">Incluye datos de ejemplo; se pueden borrar en la pestaña Descargas.</span></p>
+<div class="gate" id="gate" hidden></div>
+
+<!-- DASHBOARD -->
+<style>
+.flt{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.flt label{display:grid;gap:3px;font-size:12px;color:var(--mu)}.flt label .es{font-size:11px}.flt select,.flt input{min-height:36px;padding:6px 8px;font-size:14px;width:auto}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);border-radius:99px;padding:6px 12px;background:var(--pn);cursor:pointer;font-size:13px;font-weight:600;min-height:36px}
+.chip input{display:none}.chip i{width:10px;height:10px;border-radius:50%;background:var(--c)}.chip:has(input:not(:checked)){opacity:.45}
+.alerts{display:grid;gap:6px;margin-bottom:14px}.al{border-left:4px solid var(--acc);background:var(--pn);padding:9px 12px;border-radius:0 8px 8px 0;font-size:14px}.al.w{border-color:var(--wa)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:12px 14px}.kpi small{color:var(--mu);font-size:13px;display:block;line-height:1.25}.kpi small .es{font-size:11px}.kpi b{display:block;font:700 clamp(22px,2.6vw,30px)/1.1 "Red Hat Display",sans-serif;margin-top:6px}
+.kpi.hot b{color:var(--acc)}
+.stg{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
+.st{background:var(--pn);border:1px solid var(--ln);border-top:5px solid var(--c);border-radius:12px;padding:14px}
+.st h3{display:flex;justify-content:space-between;gap:8px}.st h3 small{font:500 12px/1.25 "Red Hat Text","Noto Sans KR",sans-serif;color:var(--mu);text-align:right}
+.st .big{font:700 clamp(30px,3.4vw,40px)/1 "Red Hat Display",sans-serif;margin:8px 0 4px}.st .big.hot{color:var(--acc)}
+.st dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:13px}.st dt{color:var(--mu)}.st dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.dl{font-size:13px;font-weight:600}.up{color:var(--acc)}.dn{color:var(--ok)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.g2 .w2{grid-column:1/-1}
+@media(max-width:900px){.g2{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;height:300px}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden}.seg button{border:0;background:none;padding:5px 10px;font-size:13px;cursor:pointer;min-height:32px}.seg button.on{background:var(--band);color:#fff}
+.heat{border-collapse:collapse;width:100%;font-size:13px}.heat th,.heat td{padding:7px 8px;border-bottom:1px solid var(--ln)}.heat th{font-weight:600;color:var(--mu);text-align:right}.heat th:first-child{text-align:left}
+.heat td.c{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.heat td.over{box-shadow:inset 0 0 0 2px var(--acc);font-weight:700}
+.bars{display:grid;gap:7px}.bar{display:grid;grid-template-columns:9em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:13px;line-height:1.2}
+.bar .tr{height:14px;background:var(--soft);border-radius:4px;overflow:hidden;display:flex}.bar .tr span{display:block;height:100%}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin-top:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.ct{font-size:12px;font-weight:400;color:var(--mu)}
+</style>
+<section class="view" id="v-dashboard">
+  <div class="flt">
+    <label>기간 · Periodo<select id="fPer"><option value="3">최근 3개월 / Últimos 3 meses</option><option value="6">최근 6개월 / Últimos 6 meses</option><option value="12">최근 12개월 / Últimos 12 meses</option><option value="ytd">올해 / Este año</option><option value="all">전체 / Todo</option><option value="cus">직접 지정 / Personalizado</option></select></label>
+    <label id="fCusW" hidden>시작 · Inicio<input type="date" id="fFrom"></label><label id="fCusW2" hidden>종료 · Fin<input type="date" id="fTo"></label>
+    <label>제품 · Producto<select id="fProd"><option value="">전체 / Todos</option></select></label>
+    <label>고객사 · Cliente<select id="fCust"><option value="">전체 / Todos</option></select></label>
+    <label>관리 기준 불량률(%) · Límite<input type="number" id="fThr" value="3" step="0.1" min="0" style="width:7em"></label>
+    <div class="chips" id="fStg"></div>
+  </div>
+  <div class="alerts" id="alerts"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="stg" id="stiles"></div>
+  <div class="g2">
+    <div class="card w2"><h3><span>월별 불량 추이<span class="es">Tendencia mensual</span></span><span class="seg" id="trSeg"><button data-m="cnt" class="on">건수 · Casos</button><button data-m="ng">NG 수량 · Piezas</button><button data-m="rate">불량률 · %</button></span></h3><div class="fig"><canvas id="cTrend"></canvas></div></div>
+    <div class="card"><h3><span>불량 유형 파레토<span class="es">Pareto por tipo de defecto</span></span><span class="seg" id="paSeg"><button data-m="ng" class="on">NG 수량 · Piezas</button><button data-m="cnt">건수 · Casos</button></span></h3><div class="fig"><canvas id="cPareto"></canvas></div><p class="mu" id="paNote" style="font-size:13px;margin:8px 0 0"></p></div>
+    <div class="card"><h3><span>제품별 NG 수량 (단계 누적)<span class="es">Piezas NG por producto (acumulado por etapa)</span></span></h3><div class="fig"><canvas id="cProd"></canvas></div></div>
+    <div class="card w2"><h3><span>제품 × 단계 불량률<span class="es">Tasa de defectos por producto y etapa</span></span><span class="ct">검사실적 대비 · 고객은 PPM · 굵은 테두리 = 기준 초과<span class="es">vs. inspección · Cliente en PPM · borde = fuera de límite</span></span></h3><div class="scroll" id="heat"></div></div>
+    <div class="card"><h3><span>근본원인 4M 분포<span class="es">Causa raíz por 4M</span></span></h3><div class="bars" id="m4"></div></div>
+    <div class="card"><h3><span>처리 단계별 건수<span class="es">Casos por estatus</span></span></h3><div class="bars" id="pipe"></div></div>
+    <div class="card"><h3><span>부서별 대책 F/up<span class="es">Contramedidas por departamento</span></span></h3><div class="bars" id="dept"></div><div class="leg"><span><i style="background:var(--ok)"></i>완료 Terminado</span><span><i style="background:var(--sIQC)"></i>진행 En proceso</span><span><i style="background:var(--mu)"></i>미착수 Pendiente</span><span><i style="background:var(--acc)"></i>기한초과 Vencido</span></div></div>
+    <div class="card"><h3><span>등록자별 불량 적발<span class="es">Detecciones por usuario</span></span></h3><div class="scroll" id="who"></div></div>
+  </div>
+</section>
+
+<!-- REGISTER -->
+<style>
+.form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 14px}
+.form label{display:grid;gap:3px;font-size:13px;font-weight:600;align-content:start}.form .s2{grid-column:span 2}.form .s4{grid-column:1/-1}
+.req{position:relative}div.req{display:inline-block;padding-right:12px}.req::after{content:"*";color:var(--acc);position:absolute;top:0;right:2px}
+@media(max-width:760px){.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.form .s2,.form .s4{grid-column:1/-1}}
+.stgpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stgpick label{border:1px solid var(--ln);border-top:5px solid var(--c);border-radius:10px;padding:10px;cursor:pointer;font-weight:700;display:block;background:var(--pn)}
+.stgpick input{display:none}.stgpick label:has(input:checked){background:var(--soft);outline:2px solid var(--c)}
+.stgpick small{display:block;font-weight:400;color:var(--mu);font-size:12px;line-height:1.3}
+@media(max-width:600px){.stgpick{grid-template-columns:1fr 1fr}}
+.hint{font-size:12px;font-weight:500;color:var(--ok)}.hint.no{color:var(--wa)}
+.cam{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cam button{border:2px dashed var(--ln);border-radius:12px;padding:16px 10px;background:var(--pn);cursor:pointer;font-weight:700;font-size:16px;min-height:72px}
+.cam button.big{border-style:solid;border-color:var(--band);background:var(--band);color:#fff}.cam button.big .es{color:#c9d3ec}
+.cam.on button:last-child{border-color:var(--acc)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.thumbs figure{margin:0;position:relative;width:110px;height:110px;border-radius:8px;overflow:hidden;border:1px solid var(--ln)}
+.thumbs img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}.thumbs button{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:28px;height:28px;background:#000a;color:#fff;cursor:pointer}
+</style>
+<section class="view" id="v-register">
+  <div class="vh"><div><h2>불량 등록<span class="es">Registro de defecto</span></h2><p class="mu">발견 단계와 현상을 사진과 함께 등록하면 품질 엔지니어에게 분석 대기 건으로 넘어갑니다.<span class="es">Registre la etapa y el defecto con fotos; pasa a Calidad para su análisis.</span></p></div></div>
+  <form id="regForm" class="card" autocomplete="off"><fieldset id="regFs">
+    <div class="form">
+      <div class="s4"><div class="req" style="font-size:13px;font-weight:600;margin-bottom:6px">발견 단계 · Etapa de detección</div><div class="stgpick" id="rStg"></div></div>
+      <div class="s4"><div class="cam" id="drop"><button type="button" class="big" id="camBtn">카메라 촬영<span class="es">Tomar foto</span></button><button type="button" id="galBtn">사진 선택 · 끌어놓기<span class="es">Elegir o arrastrar fotos</span></button></div>
+        <input type="file" id="rCam" accept="image/*" capture="environment" hidden><input type="file" id="rFile" accept="image/*" multiple hidden>
+        <div class="thumbs" id="rThumbs"></div><p class="mu" id="noAsset" hidden style="font-size:13px">이 보기에서는 사진 업로드를 사용할 수 없습니다.<span class="es">No es posible subir fotos en esta vista.</span></p></div>
+      <label class="req">품번 · No. de parte<input name="product" id="rPn" list="dlProd" required><span class="hint" id="rHint"></span></label>
+      <label>품명 · Descripción<input name="partName" list="dlPart"></label>
+      <label>고객사 · Cliente<input name="customer" list="dlCust"></label>
+      <label>라인/설비 · Línea/Máquina<input name="line" list="dlLine"></label>
+      <label class="req">발생일 · Fecha<input type="date" name="date" required></label>
+      <label>협력사(IQC) · Proveedor<input name="supplier" list="dlSup"></label>
+      <label>Lot No. · Lote<input name="lot"></label>
+      <label>심각도 · Severidad<select name="severity"><option value="B">B · 중결함 / Mayor</option><option value="A">A · 치명 / Crítico</option><option value="C">C · 경결함 / Menor</option></select></label>
+      <label class="req">불량 유형 · Tipo de defecto<input name="defectType" list="dlType" required></label>
+      <label class="req">불량 수량(EA) · Piezas NG<input type="number" name="ngQty" min="1" required inputmode="numeric"></label>
+      <label>검사/Lot 수량 · Cant. inspeccionada<input type="number" name="inspQty" min="0" inputmode="numeric"></label>
+      <label>등록자 · Registrado por<input name="reporter" id="rRep" readonly tabindex="-1"><span class="hint" id="rRepH"></span></label>
+      <label class="s4">불량 현상 설명 · Descripción del defecto<textarea name="desc" rows="3" placeholder="위치, 크기, 빈도, 발견 경위 / Ubicación, tamaño, frecuencia, cómo se detectó"></textarea></label>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button type="reset" class="btn">초기화<span class="es">Limpiar</span></button><button class="btn pri" id="rSubmit">불량 등록<span class="es">Registrar</span></button></div>
+  </fieldset></form>
+</section>
+
+<!-- LIST -->
+<style>
+table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
+.t th{font-size:12px;color:var(--mu);font-weight:600;text-align:left;padding:9px 10px;border-bottom:2px solid var(--ln);line-height:1.25;vertical-align:bottom}
+.t th .es{font-size:11px}
+.t td{padding:9px 10px;border-bottom:1px solid var(--ln);vertical-align:top}
+.t tbody tr.lk{cursor:pointer}.t tbody tr.lk:hover{background:var(--soft)}
+.sb{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;color:#fff;background:var(--c);white-space:nowrap}
+.ss{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;background:var(--soft);white-space:nowrap;line-height:1.3}.ss .es{font-size:11px}
+.ss.closed{color:var(--ok)}.ss.open{color:var(--acc)}
+.sev{font-weight:700}.sev.A{color:var(--acc)}.od{color:var(--acc);font-weight:700}
+</style>
+<section class="view" id="v-list">
+  <div class="vh"><h2>불량 현황<span class="es">Lista de defectos</span></h2><a class="btn pri" href="#register" style="text-decoration:none">+ 불량 등록<span class="es">Registrar</span></a></div>
+  <div class="flt">
+    <label style="flex:1 1 220px">검색 · Buscar<input id="lQ" placeholder="No, 품번, 유형, Lot / No., parte, tipo"></label>
+    <label>단계 · Etapa<select id="lStg"><option value="">전체 / Todas</option></select></label>
+    <label>상태 · Estatus<select id="lSt"><option value="">전체 / Todos</option><option value="_open">미결 전체 / Abiertos</option></select></label>
+    <label>품번 · Parte<select id="lProd"><option value="">전체 / Todos</option></select></label>
+  </div>
+  <div class="scroll"><table class="t stack" id="lTbl"><thead><tr><th>No.</th><th>단계<span class="es">Etapa</span></th><th>발생일<span class="es">Fecha</span></th><th>품번<span class="es">Parte</span></th><th>불량 유형<span class="es">Tipo</span></th><th class="num">NG</th><th>심각도<span class="es">Sev.</span></th><th>상태<span class="es">Estatus</span></th><th>대책<span class="es">Acciones</span></th><th class="num">경과<span class="es">Días</span></th></tr></thead><tbody></tbody></table></div>
+  <p class="mu" id="lCnt" style="font-size:13px"></p>
+</section>
+
+<!-- DETAIL -->
+<style>
+.steps{display:flex;gap:4px;margin:12px 0 16px;flex-wrap:wrap}
+.steps button{flex:1 1 100px;border:0;border-bottom:4px solid var(--ln);background:none;padding:6px 4px;font-weight:600;color:var(--mu);cursor:pointer;min-height:48px;line-height:1.2}
+.steps button.done{border-color:var(--band);color:var(--ink)}.steps button.cur{border-color:var(--acc);color:var(--acc)}
+.dg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
+@media(max-width:900px){.dg{grid-template-columns:minmax(0,1fr)}}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kv label{display:grid;gap:3px;font-size:12px;color:var(--mu);font-weight:600;align-content:start}
+.kv input,.kv select,.kv textarea{min-height:36px;padding:6px 8px;font-size:15px}.kv .s2{grid-column:1/-1}
+.why{display:grid;gap:6px}.why div{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:8px;align-items:center;font-size:13px;font-weight:700;color:var(--mu)}
+.why input{min-height:36px;padding:6px 8px;font-size:15px}
+.act{width:100%;border-collapse:collapse;font-size:14px}.act th{font-size:12px;color:var(--mu);text-align:left;padding:6px;border-bottom:1px solid var(--ln);line-height:1.25}.act td{padding:5px 6px;border-bottom:1px solid var(--ln);vertical-align:top}
+.act input,.act select{min-height:34px;padding:4px 6px;font-size:14px}
+.addact{display:grid;grid-template-columns:8em 8em minmax(0,2fr) minmax(0,1fr) 9.5em auto;gap:6px;margin-top:8px}
+.addact input,.addact select{min-height:36px;padding:5px 7px;font-size:14px}
+@media(max-width:760px){.addact{grid-template-columns:1fr 1fr}.addact .w{grid-column:1/-1}}
+.hist{font-size:13px;color:var(--mu);display:grid;gap:3px;margin:0;padding-left:18px}
+.tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:5px;background:var(--soft)}
+.sub{font-weight:700;font-size:14px}
+</style>
+<section class="view" id="v-detail"></section>
+
+<!-- FOLLOWUP -->
+<section class="view" id="v-followup">
+  <div class="vh"><div><h2>대책 F/up<span class="es">Seguimiento de contramedidas</span></h2><p class="mu">생산·물류·품질 담당자가 자기 대책의 진행 상태와 결과를 바로 입력합니다.<span class="es">Cada responsable actualiza el estatus y resultado de sus acciones.</span></p></div></div>
+  <div class="flt">
+    <label>부서 · Depto.<select id="fuDept"><option value="">전체 / Todos</option></select></label>
+    <label>상태 · Estatus<select id="fuSt"><option value="todo">미완료 / Pendientes</option><option value="over">기한 초과 / Vencidas</option><option value="done">완료 / Terminadas</option><option value="">전체 / Todas</option></select></label>
+    <label>구분 · Tipo<select id="fuKind"><option value="">전체 / Todas</option><option value="short">단기 / Corto plazo</option><option value="long">장기 / Largo plazo</option></select></label>
+    <label style="flex:1 1 200px">담당자/내용 검색 · Buscar<input id="fuQ"></label>
+  </div>
+  <fieldset id="fuFs"><div class="scroll"><table class="t stack act" id="fuTbl"><thead><tr><th>불량 No.<span class="es">No. defecto</span></th><th>품번 · 유형<span class="es">Parte · Tipo</span></th><th>구분<span class="es">Tipo</span></th><th>부서<span class="es">Depto.</span></th><th>담당<span class="es">Responsable</span></th><th>대책 내용<span class="es">Acción</span></th><th>기한<span class="es">Compromiso</span></th><th>상태<span class="es">Estatus</span></th><th>실행 결과<span class="es">Resultado</span></th></tr></thead><tbody></tbody></table></div></fieldset>
+  <p class="mu" id="fuCnt" style="font-size:13px"></p>
+</section>
+
+<!-- LOGIC TREE -->
+<style>
+.ltbar{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px}.ltbar label{display:grid;gap:3px;font-size:12px;color:var(--mu)}
+.ltbar select{min-height:40px;padding:6px 8px;font-size:14px;width:auto;max-width:100%}
+.ltg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}@media(max-width:1000px){.ltg{grid-template-columns:minmax(0,1fr)}}
+.ltw{overflow:auto;background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:18px;min-height:420px;max-height:78vh;
+ background-image:radial-gradient(var(--ln) 1px,transparent 1px);background-size:18px 18px}
+.lt,.lt ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lt li{display:flex;align-items:center;position:relative;padding:6px 0 6px 26px}
+.lt li::before{content:"";position:absolute;left:0;top:50%;width:26px;border-top:2px solid var(--mu)}
+.lt li::after{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid var(--mu)}
+.lt li:first-child::after{top:50%}.lt li:last-child::after{bottom:50%}.lt li:only-child::after{display:none}
+.lt.root>li{padding-left:0}.lt.root>li::before,.lt.root>li::after{display:none}
+.nd{flex:none;width:236px;background:var(--pn);border:1.5px solid var(--ln);border-left:5px solid var(--mu);border-radius:10px;padding:8px;display:grid;gap:6px;box-shadow:0 1px 3px #0001}
+.nd.root{border-left-color:var(--band);background:var(--soft);width:256px}
+.nd.v-s{border-left-color:var(--wa)}.nd.v-r{border-left-color:var(--acc);border-color:var(--acc)}.nd.v-x{opacity:.55}.nd.v-x textarea{text-decoration:line-through}
+.nd .nh{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mu)}.nd .nh span{flex:1}
+.nd textarea{min-height:0;padding:5px 7px;font-size:14px;line-height:1.35;resize:none;border-color:transparent;background:transparent}
+.nd textarea:focus{border-color:var(--ln);background:var(--pn)}
+.nd input,.nd select{min-height:30px;padding:3px 6px;font-size:13px}
+.vb{display:flex;gap:3px}.vb button{flex:1;border:1px solid var(--ln);background:none;border-radius:6px;font-size:11px;padding:2px 0;cursor:pointer;min-height:34px;line-height:1.1}
+.vb button.on{color:#fff;border-color:transparent}.vb .b-n.on{background:var(--mu)}.vb .b-x.on{background:var(--ok)}.vb .b-s.on{background:var(--wa)}.vb .b-r.on{background:var(--acc)}
+.ib{border:0;background:none;cursor:pointer;color:var(--mu);font-size:14px;min-width:28px;min-height:28px;border-radius:6px}.ib:hover{background:var(--soft);color:var(--ink)}
+.addk{border:1px dashed var(--ln);background:none;border-radius:6px;font-size:12px;padding:4px;cursor:pointer;color:var(--mu)}
+.rc{display:grid;gap:8px}.rc div{border-left:4px solid var(--acc);padding:6px 10px;background:var(--soft);border-radius:0 8px 8px 0;font-size:14px}.rc div.s{border-color:var(--wa)}
+.rc small{display:block;color:var(--mu);font-size:12px}
+/* manual */
+.man{position:fixed;inset:0;background:#0009;z-index:58;display:none;padding:min(4vw,28px);overflow:auto}.man.on{display:block}
+.man .doc{max-width:860px;margin:0 auto;background:var(--pn);border-radius:14px;padding:clamp(18px,3vw,36px);position:relative}
+.man h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}.man h3{font-size:18px;margin:26px 0 8px;padding-top:14px;border-top:1px solid var(--ln)}
+.man p,.man li{max-width:70ch}.man p .es,.man li .es{font-size:.88em;margin-top:2px}
+.man ol{padding-left:22px;display:grid;gap:10px}
+.man .x{position:sticky;top:0;float:right;margin:-8px -8px 0 0}
+.man table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}.man td,.man th{border-bottom:1px solid var(--ln);padding:8px;text-align:left;vertical-align:top}
+.man .pill{display:inline-block;padding:2px 9px;border-radius:6px;color:#fff;font-weight:700;font-size:12px;white-space:nowrap}
+.man .ex{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:14px}
+.man .ex ul{margin:6px 0 0;padding-left:18px}
+.mtree{font-size:13px;line-height:1.5;background:var(--soft);border-radius:10px;padding:12px;white-space:pre;overflow-x:auto;font-family:"Red Hat Text","Noto Sans KR",sans-serif}
+</style>
+<section class="view" id="v-tree">
+  <div class="vh"><div><h2>Logic Tree 원인 분석<span class="es">Análisis de causa con árbol lógico</span></h2><p class="mu">문제 → 원인 가설 → 하위 원인으로 가지를 펼치고, 데이터로 각 가설을 배제·의심·근본원인으로 판정합니다.<span class="es">Del problema a las hipótesis y subcausas; cada hipótesis se descarta, se sospecha o se confirma con datos.</span></p></div>
+    <button class="btn acc" id="manBtn">사용 매뉴얼<span class="es">Manual de uso</span></button></div>
+  <div class="ltbar">
+    <label style="flex:1 1 280px">분석 대상 · Caso a analizar<select id="tSel" style="width:100%"></select></label>
+    <button class="btn" id="tNew">+ 독립 분석<span class="es">Análisis libre</span></button>
+    <label>템플릿 · Plantilla<select id="tTpl"><option value="4m">4M+1E 기본 / Básico</option><option value="oo">발생 / 유출 2-Track / Ocurrencia y fuga</option><option value="type">불량유형별 사출 원인 / Por tipo de defecto</option></select></label>
+    <button class="btn" id="tApply">템플릿 적용<span class="es">Aplicar</span></button>
+    <button class="btn" id="tCopy">아웃라인 복사<span class="es">Copiar texto</span></button>
+  </div>
+  <div class="ltg">
+    <fieldset id="ltFs" style="min-width:0"><div class="ltw" id="ltw"></div></fieldset>
+    <aside class="card"><h3><span>판정 결과<span class="es">Resultado del análisis</span></span></h3><div class="rc" id="tRes"></div>
+      <button class="btn acc" id="tPush" style="width:100%;margin-top:12px">근본원인을 불량 상세에 반영<span class="es">Enviar causa raíz al defecto</span></button>
+      <p class="mu" style="font-size:12px;margin:8px 0 0">근본원인 노드의 경로가 5-Why로, 최상위 분류가 4M 원인으로 기록됩니다.<span class="es">La ruta hasta la causa raíz se guarda como 5 porqués y su rama principal como categoría 4M.</span></p>
+      <p class="mu" id="tSave" style="font-size:12px"></p></aside>
+  </div>
+</section>
+
+<!-- INSPECTIONS -->
+<section class="view" id="v-inspect">
+  <div class="vh"><div><h2>검사실적 입력<span class="es">Resultados de inspección</span></h2><p class="mu">불량률의 분모입니다. 단계·품번별 검사(고객은 출하) 수량을 입력하세요. 같은 날짜·단계·품번은 덮어씁니다.<span class="es">Es el denominador de la tasa de defectos. Capture piezas inspeccionadas (Cliente: piezas embarcadas) por etapa y parte. Misma fecha, etapa y parte se sobrescribe.</span></p></div></div>
+  <fieldset id="inFs"><div class="dg">
+    <form class="card" id="inForm"><h3><span>개별 입력<span class="es">Captura individual</span></span></h3><div class="kv">
+      <label>날짜 · Fecha<input type="date" name="date" required></label>
+      <label>단계 · Etapa<select name="stage" id="inStg"></select></label>
+      <label>품번 · No. de parte<input name="product" list="dlProd" required></label>
+      <label>검사(출하) 수량 · Cantidad<input type="number" name="qty" min="0" required inputmode="numeric"></label></div>
+      <button class="btn pri" style="margin-top:12px">저장<span class="es">Guardar</span></button></form>
+    <form class="card" id="inBulk"><h3><span>일괄 붙여넣기 (엑셀에서 복사)<span class="es">Pegar desde Excel</span></span></h3>
+      <textarea id="inTxt" rows="5" placeholder="날짜, 단계, 품번, 수량 / fecha, etapa, parte, cantidad&#10;2026-12-01, LQC, DT-4410, 12500"></textarea>
+      <p class="mu" style="font-size:12px;margin:6px 0">구분자: 쉼표 또는 탭 · 단계: IQC / LQC / OQC / CUS<span class="es">Separador: coma o tabulador · Etapa: IQC / LQC / OQC / CUS</span></p>
+      <button class="btn pri">일괄 저장<span class="es">Guardar todo</span></button></form>
+  </div></fieldset>
+  <div class="card" style="margin-top:12px"><h3><span>입력 내역<span class="es">Registros</span></span><label class="mu" style="font-size:13px;font-weight:400;display:flex;gap:6px;align-items:center">월 · Mes<input type="month" id="inMon" style="width:auto;min-height:34px;padding:4px 6px"></label></h3>
+    <div class="scroll"><table class="t stack" id="inTbl"><thead><tr><th>날짜<span class="es">Fecha</span></th><th>단계<span class="es">Etapa</span></th><th>품번<span class="es">Parte</span></th><th class="num">수량<span class="es">Cantidad</span></th><th></th></tr></thead><tbody></tbody></table></div></div>
+</section>
+
+<!-- MASTER & USERS -->
+<section class="view" id="v-master">
+  <div class="vh"><div><h2>품번 Master · 사용자 승인<span class="es">Maestro de partes · Autorización de usuarios</span></h2><p class="mu">품번을 등록해 두면 불량 등록 때 품명·고객사·라인·협력사가 자동으로 채워집니다. 편집은 관리자만 가능합니다.<span class="es">Con el número de parte registrado, la descripción, cliente, línea y proveedor se llenan solos. Solo administradores pueden editar.</span></p></div></div>
+  <div class="card"><h3><span>품번 Master<span class="es">Maestro de números de parte</span></span><span class="mu" id="mCnt" style="font-size:13px;font-weight:400"></span></h3>
+    <div class="flt" style="margin-bottom:10px"><label style="flex:1 1 240px">검색 · Buscar<input id="mQ"></label></div>
+    <fieldset id="mFs"><form class="addact" id="mAdd" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;margin:0 0 10px">
+      <input name="pn" placeholder="품번 / No. de parte" required><input name="name" placeholder="품명 / Descripción" required><input name="customer" placeholder="고객사 / Cliente"><input name="line" placeholder="라인 / Línea"><input name="supplier" placeholder="협력사 / Proveedor"><button class="btn sm pri">추가 · Agregar</button></form>
+    <div class="scroll"><table class="t stack act" id="mTbl"><thead><tr><th>품번<span class="es">No. de parte</span></th><th>품명<span class="es">Descripción</span></th><th>고객사<span class="es">Cliente</span></th><th>라인<span class="es">Línea</span></th><th>협력사<span class="es">Proveedor</span></th><th></th></tr></thead><tbody></tbody></table></div>
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">엑셀에서 일괄 붙여넣기 · Pegar desde Excel</summary>
+      <textarea id="mTxt" rows="5" style="margin-top:8px" placeholder="품번, 품명, 고객사, 라인, 협력사 / parte, descripción, cliente, línea, proveedor"></textarea>
+      <button class="btn pri" id="mBulk" style="margin-top:8px">일괄 저장<span class="es">Guardar todo</span></button></details></fieldset>
+  </div>
+  <div class="card" style="margin-top:12px" id="uCard" hidden><h3><span>단말(휴대폰) 승인<span class="es">Dispositivos autorizados</span></span><button class="btn sm" id="uRef">새로고침 · Actualizar</button></h3>
+    <p class="mu" style="margin:0 0 10px;font-size:14px">각 휴대폰이 접속키로 등록을 요청하면 여기서 승인합니다. 서버가 기기마다 발급한 토큰으로 승인 여부를 확인하고, 불량 등록자는 이 기기 이름으로 자동 기록됩니다.<span class="es">Cada celular solicita registro con la clave de acceso y aquí se autoriza. El servidor valida cada dispositivo con su token y el campo "Registrado por" usa este nombre.</span></p>
+    <div class="scroll"><table class="t stack act" id="uTbl"><thead><tr><th>기기 이름<span class="es">Dispositivo</span></th><th>부서<span class="es">Depto.</span></th><th>상태<span class="es">Estatus</span></th><th>권한<span class="es">Rol</span></th><th>최근 접속<span class="es">Último acceso</span></th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card" style="margin-top:12px"><h3><span>이 기기 · 서버 설정<span class="es">Este dispositivo · Servidor</span></span></h3>
+    <div class="kv"><label>기기 이름 · Dispositivo<input id="cfgName" readonly></label><label>상태 · Estatus<input id="cfgSt" readonly></label>
+    <label class="s2">서버 주소 (Cloudflare Worker) · URL del servidor<input id="cfgApi" placeholder="https://samm-qms.….workers.dev" autocomplete="off"></label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" id="cfgSave">서버 저장<span class="es">Guardar servidor</span></button><button class="btn" id="cfgReset">기기 등록 초기화<span class="es">Reiniciar registro</span></button></div>
+    <form id="pinForm" class="addact" style="grid-template-columns:minmax(0,1fr) auto;margin-top:14px"><input name="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="관리자 PIN / PIN de administrador" required><button class="btn sm acc">관리자 전환 · Modo admin</button></form>
+  </div>
+</section>
+
+<!-- RAW DATA -->
+<section class="view" id="v-data">
+  <div class="vh"><div><h2>Raw Data 다운로드<span class="es">Descarga de datos</span></h2><p class="mu">불량·대책·검사실적·Logic Tree·Master를 엑셀 또는 CSV로 내려받습니다.<span class="es">Descargue defectos, acciones, inspección, árboles lógicos y maestro en Excel o CSV.</span></p></div></div>
+  <div class="flt">
+    <label>시작 · Inicio<input type="date" id="dFrom"></label><label>종료 · Fin<input type="date" id="dTo"></label>
+    <label>단계 · Etapa<select id="dStg"><option value="">전체 / Todas</option></select></label>
+  </div>
+  <div class="kpis" id="dCnt"></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+    <button class="btn pri" id="dX">엑셀 (.xlsx, 6개 시트)<span class="es">Excel, 6 hojas</span></button>
+    <button class="btn" id="dC1">불량 목록 CSV<span class="es">Defectos</span></button>
+    <button class="btn" id="dC2">대책 F/up CSV<span class="es">Acciones</span></button>
+    <button class="btn" id="dC3">검사실적 CSV<span class="es">Inspección</span></button>
+  </div>
+  <p class="mu" id="dMsg" style="font-size:13px"></p>
+  <div class="card"><h3><span>미리보기 (최근 15건)<span class="es">Vista previa (últimos 15)</span></span></h3><div class="scroll" id="dPrev"></div></div>
+  <div class="card" id="dOwner" hidden style="margin-top:12px"><h3><span>관리자<span class="es">Administrador</span></span></h3><p class="mu" style="margin:0 0 10px;font-size:14px">샘플 데이터를 모두 지웁니다. 직접 등록한 데이터는 남습니다.<span class="es">Borra todos los datos de ejemplo; los datos reales se conservan.</span></p><button class="btn acc" id="dDelS">샘플 데이터 일괄 삭제<span class="es">Borrar datos de ejemplo</span></button></div>
+</section>
+</main>
+
+<!-- MANUAL -->
+<div class="man" id="man" role="dialog" aria-modal="true" aria-labelledby="manT"><div class="doc">
+  <button class="btn x" id="manX">닫기 · Cerrar</button>
+  <h2 id="manT">Logic Tree 사용 매뉴얼<span class="es">Manual del árbol lógico</span></h2>
+  <p class="mu">결론: 원인을 "생각나는 대로" 적지 않고, 빠짐없이 나눈 뒤(MECE) 데이터로 하나씩 지워 나가 근본원인 1~2개만 남기는 도구입니다.<span class="es">En resumen: en lugar de anotar causas al azar, se dividen sin huecos ni duplicados (MECE) y se descartan con datos hasta dejar 1 o 2 causas raíz.</span></p>
+
+  <h3>1. 언제 쓰나 · Cuándo usarlo</h3>
+  <ul><li>원인이 바로 보이지 않는 불량, 재발한 불량, 고객 불량(8D 요구)에 사용합니다.<span class="es">Defectos sin causa evidente, defectos repetidos y reclamos de cliente que piden 8D.</span></li>
+  <li>원인이 명확한 단순 불량은 상세 화면의 5-Why만 써도 됩니다.<span class="es">Para defectos simples con causa clara basta con los 5 porqués en la pantalla de detalle.</span></li></ul>
+
+  <h3>2. 작성 순서 · Pasos</h3>
+  <ol>
+   <li><b>대상 선택</b> — 상단 "분석 대상"에서 불량 건을 고릅니다. 불량 상세 화면의 "Logic Tree 분석" 버튼으로 와도 됩니다. 등록 전 사전 검토는 "+ 독립 분석"을 씁니다.<span class="es"><b>Elegir el caso</b> — seleccione el defecto en "Caso a analizar", o entre desde el botón del detalle. Para un análisis previo use "+ Análisis libre".</span></li>
+   <li><b>문제 정의</b> — 맨 왼쪽 상자에 "무엇이, 어디서, 언제, 얼마나"를 숫자로 적습니다. 예: "GB-3307 힌지 보스 Sink, #9 650T, 11/3~11/26, 1,550EA(3.9%)".<span class="es"><b>Definir el problema</b> — en el primer cuadro escriba qué, dónde, cuándo y cuánto, con números. Ej.: "GB-3307 rechupe en boss de bisagra, #9 650T, 3–26 nov, 1,550 pzs (3.9%)".</span></li>
+   <li><b>템플릿 적용</b> — 템플릿을 고르고 "템플릿 적용"을 누릅니다. 4M+1E는 일반 원인, "발생/유출 2-Track"은 왜 만들어졌는지와 왜 못 걸렀는지를 나눌 때, "불량유형별"은 사출 불량(미성형·버·Sink·웰드·변형·탄화·은줄 등)의 대표 원인을 채워 줍니다.<span class="es"><b>Aplicar plantilla</b> — 4M+1E para causas generales; "Ocurrencia y fuga" separa por qué se generó y por qué no se detectó; "Por tipo de defecto" carga causas típicas de inyección (incompleta, rebaba, rechupe, línea de unión, deformación, quemadura, plateado).</span></li>
+   <li><b>가지 다듬기</b> — 현장과 맞지 않는 가설은 ×로 지우고, "+ 하위 원인"으로 더 깊게 내려갑니다. 한 가지 아래 원인은 서로 겹치지 않게 적습니다.<span class="es"><b>Ajustar ramas</b> — borre con × lo que no aplica y profundice con "+ Subcausa". Las causas bajo una misma rama no deben traslaparse.</span></li>
+   <li><b>데이터로 판정</b> — 각 원인마다 근거 칸에 확인한 데이터를 적고 판정 버튼을 누릅니다.<span class="es"><b>Juzgar con datos</b> — en cada causa capture la evidencia y elija el veredicto.</span></li>
+   <li><b>상세에 반영</b> — 근본원인이 정해지면 오른쪽 "근본원인을 불량 상세에 반영"을 누릅니다. 문제에서 근본원인까지의 경로가 5-Why로, 첫 가지의 분류가 4M으로 저장됩니다. 이후 상세 화면에서 단기·장기 대책을 등록합니다.<span class="es"><b>Enviar al defecto</b> — con la causa raíz definida, pulse "Enviar causa raíz al defecto". La ruta se guarda como 5 porqués y la rama principal como 4M. Luego registre contramedidas en el detalle.</span></li>
+  </ol>
+
+  <h3>3. 판정 기준 · Veredictos</h3>
+  <table><tr><th>판정 · Veredicto</th><th>의미 · Significado</th><th>필요한 근거 · Evidencia mínima</th></tr>
+   <tr><td><span class="pill" style="background:var(--mu)">미검증 · Sin verificar</span></td><td>아직 확인 전<span class="es">Aún no revisado</span></td><td>—</td></tr>
+   <tr><td><span class="pill" style="background:var(--ok)">배제 · Descartado</span></td><td>데이터로 원인이 아님을 확인<span class="es">Los datos muestran que no es causa</span></td><td>조건 기록, 성적서, 측정값<span class="es">Registro de parámetros, certificado, medición</span></td></tr>
+   <tr><td><span class="pill" style="background:var(--wa)">의심 · Sospechoso</span></td><td>관련성이 보이지만 재현 전<span class="es">Hay relación pero falta reproducirlo</span></td><td>발생 시점 일치, 경향<span class="es">Coincidencia en tiempo, tendencia</span></td></tr>
+   <tr><td><span class="pill" style="background:var(--acc)">근본 · Causa raíz</span></td><td>원인을 넣으면 불량이 나고 없애면 사라짐<span class="es">Al provocarlo aparece el defecto y al quitarlo desaparece</span></td><td>재현 시험 또는 대책 전후 비교<span class="es">Prueba de reproducción o antes/después</span></td></tr></table>
+
+  <h3>4. 작성 예시 · Ejemplo</h3>
+  <div class="mtree">GB-3307 힌지 보스 Sink — 고객 클레임 35EA
+├ 발생 원인 (Ocurrencia)
+│ ├ Machine: 핫러너 #3 게이트 조기 고화 ........ [근본] 노즐 238℃ (설정 265℃), 히터 단선
+│ ├ Method: 보압·보압시간 부족 .................. [의심] 68MPa/6s DOE 후 0.4%로 개선
+│ ├ Material: 수지 Lot 수축률 편차 ............... [배제] 성적서 MFI·수축률 정상
+│ └ Man: 조건 임의 변경 ......................... [배제] MES 변경 이력 없음
+└ 유출 원인 (Fuga)
+  ├ Sink 한도견본 부재 → 판정 편차 ............... [근본] 검사자 판정 일치율 62%
+  └ LQC 중간검사 주기 4h ........................ [의심]</div>
+  <p class="mu" style="font-size:13px">앱의 샘플 건 CUS-2611-S019에서 같은 트리를 열어 볼 수 있습니다.<span class="es">Puede abrir este mismo árbol en el caso de ejemplo CUS-2611-S019.</span></p>
+
+  <h3>5. 잘 쓰는 요령 · Recomendaciones</h3>
+  <ul><li>원인은 "명사 + 상태"로 짧게: "벤트 막힘", "건조 온도 저하".<span class="es">Causas cortas, sustantivo + estado: "venteo tapado", "baja temperatura de secado".</span></li>
+  <li>발생 원인과 유출 원인을 항상 둘 다 찾습니다. 유출 원인을 빼면 대책이 선별에서 끝납니다.<span class="es">Busque siempre causa de ocurrencia y de fuga; sin la fuga, la acción se queda en seleccionar piezas.</span></li>
+  <li>"작업자 실수"로 끝내지 말고, 실수가 가능했던 구조(표준·지그·Poka-yoke 부재)까지 내려갑니다.<span class="es">No termine en "error del operador"; baje hasta qué permitió el error (estándar, dispositivo, Poka-yoke).</span></li>
+  <li>근거 칸이 빈 "근본" 판정은 보고서에 쓰지 않습니다.<span class="es">Un veredicto "causa raíz" sin evidencia no se reporta.</span></li>
+  <li>"아웃라인 복사"로 트리를 텍스트로 복사해 8D 보고서나 메일에 붙여 넣을 수 있습니다. Raw Data 엑셀의 LogicTree 시트에도 저장됩니다.<span class="es">"Copiar texto" pega el árbol en un 8D o correo; también sale en la hoja LogicTree del Excel.</span></li></ul>
+</div></div>
+
+<style>
+.lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:50;padding:20px}.lb.on{display:flex}.lb img{max-width:100%;max-height:100%;border-radius:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;display:none;max-width:90vw}.toast.on{display:block}
+.mdl{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:59;padding:16px}.mdl.on{display:flex}
+.mdl .card{max-width:440px;width:100%}
+</style>
+<div class="lb" id="lb"><img id="lbImg" alt="불량 사진 확대 / Foto ampliada"></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="mdl" id="mdl"><div class="card"><p id="mdlTxt" style="margin:0 0 14px"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="mdlNo">취소 · Cancelar</button><button class="btn acc" id="mdlYes">확인 · Aceptar</button></div></div></div>
+<span id="probe" style="display:none"></span>
+<datalist id="dlProd"></datalist><datalist id="dlPart"></datalist><datalist id="dlCust"></datalist><datalist id="dlLine"></datalist><datalist id="dlSup"></datalist><datalist id="dlType"></datalist>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const B=(k,e)=>`${k}<span class="es">${e}</span>`,BI=(k,e)=>`${k} <span class="es i">${e}</span>`,T=(k,e)=>`${k} / ${e}`;
+const STG=[{k:'IQC',n:'IQC',f:'수입검사',e:'Inspección de recibo'},{k:'LQC',n:'LQC',f:'공정검사',e:'Inspección en proceso'},{k:'OQC',n:'OQC',f:'출하검사',e:'Inspección final'},{k:'CUS',n:'고객',f:'고객 불량',e:'Reclamo de cliente'}];
+const SN=Object.fromEntries(STG.map(s=>[s.k,s.k==='CUS'?'고객·Cliente':s.n]));
+const STA=[['open','등록','Registrado'],['analysis','분석중','En análisis'],['cm','대책수립','Contramedida'],['fup','F/up','Seguimiento'],['verify','효과검증','Verificación'],['closed','종결','Cerrado']];
+const STN=Object.fromEntries(STA.map(x=>[x[0],x]));const stH=k=>{const x=STN[k]||STN.open;return BI(x[1],x[2])},stT=k=>{const x=STN[k]||STN.open;return T(x[1],x[2])};
+const DEPT=[['생산','Producción'],['물류','Logística'],['품질','Calidad'],['금형','Moldes'],['설비','Mantenimiento'],['구매','Compras']];const DE=Object.fromEntries(DEPT);
+const dT=d=>DE[d]?T(d,DE[d]):d;
+const M4=[['Man','사람','Mano de obra'],['Machine','설비·금형','Máquina'],['Material','재료','Material'],['Method','방법','Método'],['Measurement','측정','Medición'],['Environment','환경','Medio ambiente']];
+const ACS=[['open','미착수 / Pendiente'],['doing','진행 / En proceso'],['done','완료 / Terminado']];
+const SEV=[['A','A · 치명 / Crítico'],['B','B · 중결함 / Mayor'],['C','C · 경결함 / Menor']];
+const DEF_TYPES=['미성형(Short shot)','버(Flash)','수축(Sink mark)','웰드라인','변형(Warpage)','탄화(Burn mark)','은줄(Silver streak)','이물/흑점','치수 불량','찍힘/스크래치','색상 불량','오포장/혼입','기능 불량'];
+const TYES=[['미성형','Pieza incompleta'],['버','Rebaba'],['수축','Rechupe'],['웰드','Línea de unión'],['변형','Deformación'],['탄화','Quemadura'],['은줄','Plateado'],['이물','Contaminación'],['치수','Fuera de dimensión'],['찍힘','Golpe/Rayón'],['색상','Variación de color'],['오포장','Empaque erróneo'],['혼입','Mezcla de partes'],['기능','Falla funcional']];
+const tyEs=t=>{const m=TYES.find(([k])=>String(t||'').includes(k));return m?m[1]:''};
+const tyH=t=>{const e=tyEs(t);return e?BI(h(t),e):h(t)},tyT=t=>{const e=tyEs(t);return e?T(t,e):String(t||'')};
+const S={d:[],a:[],i:[],t:[],m:[],dv:[]};const ok={};let me=null,myUid='',isAdm=false,userReady=false,netErr='';
+/* ---------- server (Cloudflare Worker) ---------- */
+const CFG_KEY='samm-qms-cfg';let CFG={api:'',token:''};try{CFG={...CFG,...JSON.parse(localStorage.getItem(CFG_KEY)||'{}')}}catch(e){}
+if(!CFG.api&&window.SAMM_API)CFG.api=window.SAMM_API;
+const saveCfg=()=>{try{localStorage.setItem(CFG_KEY,JSON.stringify(CFG))}catch(e){}};
+const DEMO=()=>!CFG.api;
+async function api(action,p={}){if(DEMO())return demoApi(action,p);let r;
+ try{r=await fetch(CFG.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:CFG.token,...p})})}catch(x){const e=new Error('network');e.code='network';throw e}
+ let j;try{j=await r.json()}catch(x){const e=new Error('bad response');e.code='network';throw e}
+ if(!j.ok){const e=new Error(j.error||'error');e.code=j.code||'server';throw e}return j}
+const COLK={defects:'d',actions:'a',inspections:'i',trees:'t',master:'m'};
+function patch(c,id,data,del){const k=COLK[c];if(!k)return;const L=S[k],i=L.findIndex(x=>x.id===id);if(del){if(i>=0)L.splice(i,1)}else if(i>=0)L[i]={...L[i],...data,id};else L.push({...data,id});render()}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const db={collection:c=>({doc:id=>{id=id||newId();return{id,
+ set:async data=>{const j=await api('put',{c,id,data,replace:true});if(j.row)patch(c,id,j.row)},
+ update:async data=>{const j=await api('put',{c,id,data});if(j.row)patch(c,id,j.row)},
+ delete:async()=>{await api('del',{c,id});patch(c,id,null,true)}}}})};
+const b2d=b=>new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b)});
+const assets={upload:async blob=>{const j=await api('photo',{dataUrl:await b2d(blob)});return{id:j.id}},delete:id=>api('photoDel',{id})};
+const phC={};function loadPhotos(root){root.querySelectorAll('img[data-ph]').forEach(img=>{const id=img.dataset.ph;if(phC[id]){img.src=phC[id];return}
+ api('getPhoto',{id}).then(j=>{phC[id]=j.dataUrl;img.src=j.dataUrl}).catch(()=>{img.alt='사진 없음 / Sin foto'})})}
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today=()=>ymd(new Date());
+const pd=s=>{const[a,b,c]=String(s).split('-').map(Number);return new Date(a,(b||1)-1,c||1)};
+const days=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const fmt=n=>n==null||isNaN(n)?'–':Number(n).toLocaleString('ko-KR');
+const pct=n=>n==null?'–':n.toFixed(2)+'%';
+const num=v=>{const n=Number(v);return isFinite(n)?n:0};
+const col=v=>{const p=$('#probe');p.style.color=`var(${v})`;return getComputedStyle(p).color};
+const stc=k=>SN[k]?`var(--s${k})`:'var(--mu)';
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3500)}
+function ask(m){return new Promise(r=>{$('#mdlTxt').textContent=m;$('#mdl').classList.add('on');const f=v=>{$('#mdl').classList.remove('on');$('#mdlYes').onclick=$('#mdlNo').onclick=null;r(v)};$('#mdlYes').onclick=()=>f(true);$('#mdlNo').onclick=()=>f(false)})}
+function errMsg(e){const c=e&&e.code;if(c==='network')return T('서버에 연결하지 못했습니다. 인터넷과 서버 주소를 확인하세요','Sin conexión al servidor; revise internet y la URL');if(c==='bad_key')return T('접속키가 틀렸습니다','Clave de acceso incorrecta');if(c==='no_token')return T('등록되지 않은 기기입니다','Dispositivo no registrado');if(c==='denied')return T('승인된 사용자만 입력할 수 있습니다','Solo usuarios autorizados pueden capturar');if(c==='invalid_argument')return T('저장 권한이 없거나 입력이 올바르지 않습니다','Sin permiso o dato inválido');if(c==='quota_exceeded')return T('저장 공간 한도에 도달했습니다','Se alcanzó el límite de almacenamiento');return T('저장하지 못했습니다. 다시 시도하세요','No se guardó. Intente de nuevo')}
+/* approval gate */
+const allowed=()=>!!(me&&me.status==='approved');
+const myLabel=()=>me?.name||'';
+function guard(){if(allowed())return true;toast(errMsg({code:'denied'}));return false}
+const qs={};
+function upd(c,id,data,set){if(!guard())return Promise.resolve(false);data.updatedAt=Date.now();const k=c+'/'+id;
+ const p=(qs[k]||Promise.resolve()).then(()=>set?db.collection(c).doc(id).set(data):db.collection(c).doc(id).update(data)).then(()=>true,e=>{toast(errMsg(e));return false});qs[k]=p;return p}
+const opt=(arr,sel)=>arr.map(([v,l])=>`<option value="${h(v)}"${v===sel?' selected':''}>${h(l)}</option>`).join('');
+const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>String(x).localeCompare(String(y),'ko'));
+const dById=id=>S.d.find(x=>x.id===id);
+const actsOf=id=>S.a.filter(a=>a.defectId===id);
+const overdue=a=>a.status!=='done'&&a.due&&a.due<today();
+const mOf=pn=>{const k=String(pn||'').trim().toLowerCase();return k?S.m.find(m=>String(m.pn||'').toLowerCase()===k):null};
+
+/* ---------- static bits ---------- */
+$('#fStg').innerHTML=STG.map(s=>`<label class="chip" style="--c:${stc(s.k)}"><input type="checkbox" value="${s.k}" checked><i></i>${SN[s.k]}</label>`).join('');
+$('#rStg').innerHTML=STG.map((s,i)=>`<label style="--c:${stc(s.k)}"><input type="radio" name="stage" value="${s.k}"${i===1?' checked':''}>${s.n}<small>${s.f}<br>${s.e}</small></label>`).join('');
+['#lStg','#dStg'].forEach(q=>$(q).insertAdjacentHTML('beforeend',STG.map(s=>`<option value="${s.k}">${s.n} ${T(s.f,s.e)}</option>`).join('')));
+$('#inStg').innerHTML=STG.map(s=>`<option value="${s.k}">${s.n} ${T(s.f,s.e)}</option>`).join('');
+$('#lSt').insertAdjacentHTML('beforeend',opt(STA.map(x=>[x[0],T(x[1],x[2])])));
+$('#fuDept').insertAdjacentHTML('beforeend',opt(DEPT.map(([k,e])=>[k,T(k,e)])));
+$('#regForm').date.value=today();$('#inForm').date.value=today();$('#inMon').value=today().slice(0,7);
+{const d=new Date();d.setMonth(d.getMonth()-3);$('#dFrom').value=ymd(d);$('#dTo').value=today()}
+try{const t=localStorage.getItem('qms-thr');if(t)$('#fThr').value=t}catch(e){}
+
+/* ---------- routing ---------- */
+let view='dashboard',detailId=null,pend={};
+function route(){const r=(location.hash||'#dashboard').slice(1);let v=r;detailId=null;
+ if(r==='manual'){v='tree';$('#man').classList.add('on')}
+ if(r.startsWith('d-')){v='detail';detailId=r.slice(2)}else if(r.startsWith('tree-')){v='tree';if(ok.d&&ok.t)treePick(r.slice(5));else{flush();cur=null}}
+ if(!$('#v-'+v))v='dashboard';view=v;
+ $$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+ $$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===(v==='detail'?'list':v)));
+ render(true);window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+function busy(el){const a=document.activeElement;return a&&el.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)}
+let rq=0;function render(force){cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{
+ lists();gate();$('#sampleNote').hidden=![...S.d,...S.a,...S.i].some(x=>x.sample);
+ const el=$('#v-'+view);if(!force&&busy(el)){pend[view]=1;return}pend[view]=0;
+ ({dashboard:rDash,list:rList,detail:rDetail,followup:rFu,tree:rTree,inspect:rIn,master:rMaster,data:rData}[view]||(()=>{}))()})}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pend[view]&&!busy($('#v-'+view)))render()},50));
+function lists(){const set=(id,html)=>{const el=$(id);if(el._h!==html){el.innerHTML=html;el._h=html}};const o=a=>a.map(v=>`<option value="${h(v)}">`).join('');
+ const P=uniq([...S.m.map(m=>m.pn),...S.d.map(d=>d.product),...S.i.map(i=>i.product)]);
+ set('#dlProd',P.map(p=>{const m=mOf(p);return `<option value="${h(p)}">${m?h(m.name):''}</option>`}).join(''));
+ set('#dlPart',o(uniq([...S.m.map(m=>m.name),...S.d.map(d=>d.partName)])));set('#dlCust',o(uniq([...S.m.map(m=>m.customer),...S.d.map(d=>d.customer)])));
+ set('#dlLine',o(uniq([...S.m.map(m=>m.line),...S.d.map(d=>d.line)])));set('#dlSup',o(uniq([...S.m.map(m=>m.supplier),...S.d.map(d=>d.supplier)])));
+ set('#dlType',uniq([...DEF_TYPES,...S.d.map(d=>d.defectType)]).map(t=>`<option value="${h(t)}">${h(tyEs(t))}</option>`).join(''));
+ const sel=(id,a)=>{const el=$(id),v=el.value,html='<option value="">전체 / Todos</option>'+a.map(x=>`<option${x===v?' selected':''}>${h(x)}</option>`).join('');if(el._h!==html){el.innerHTML=html;el._h=html}};
+ const PD=uniq(S.d.map(d=>d.product));sel('#fProd',PD);sel('#lProd',PD);sel('#fCust',uniq(S.d.map(d=>d.customer)))}
+function gate(){const a=allowed();
+ ['#regFs','#fuFs','#ltFs','#inFs'].forEach(q=>$(q).disabled=!a);$('#mFs').disabled=!isAdm;
+ $('#rRep').value=myLabel();$('#rRepH').textContent=a?(isAdm?'관리자 기기 · Admin':'승인된 기기 · Dispositivo autorizado'):'';
+ const g=$('#gate');if(!userReady){g.hidden=true;return}let html='';
+ if(DEMO())html=`<b>데모 모드 — 서버에 연결되지 않았습니다.</b> 입력은 이 화면에만 임시로 남습니다. Master · 승인 탭에서 서버 주소를 넣으세요.<span class="es">Modo demo — sin servidor; los datos son temporales. Configure la URL en la pestaña Maestro.</span>`;
+ else if(!CFG.token)html=`<b>이 휴대폰을 등록하세요.</b> 관리자에게 받은 접속키와 이 기기의 이름을 입력하면 승인 요청이 됩니다.<span class="es">Registre este celular: capture la clave de acceso y el nombre del dispositivo para solicitar autorización.</span>
+  <form id="rqForm"><input name="key" required placeholder="접속키 / Clave de acceso" autocomplete="off"><input name="name" required maxlength="60" placeholder="기기 이름 예: Galaxy A54 - Luis H. / Nombre del celular"><select name="dept">${opt(DEPT.map(([k,e])=>[k,T(k,e)]),'생산')}</select><button class="btn pri">등록 요청<span class="es">Solicitar</span></button></form>`;
+ else if(netErr&&!me)html=`<b>서버에 연결하지 못했습니다.</b> 인터넷 연결과 서버 주소를 확인하세요.<span class="es">Sin conexión al servidor. Revise internet y la URL.</span> <button class="btn sm" id="rqRef">다시 시도 · Reintentar</button>`;
+ else if(me&&me.status==='pending')html=`<b>승인 대기 중 — ${h(me.name)}</b> 관리자가 승인하면 조회와 입력이 열립니다.<span class="es">Autorización pendiente — al aprobarse podrá consultar y capturar.</span> <button class="btn sm" id="rqRef">상태 확인 · Verificar</button>`;
+ else if(me&&me.status==='disabled')html=`<b>이 기기는 사용이 중지되었습니다 — ${h(me.name)}</b> 관리자에게 문의하세요.<span class="es">Este dispositivo fue desactivado; consulte al administrador.</span>`;
+ g.hidden=!html;if(g._h!==html&&!busy(g)){g.innerHTML=html;g._h=html}}
+document.addEventListener('submit',async e=>{if(e.target.id!=='rqForm')return;e.preventDefault();const o=Object.fromEntries(new FormData(e.target));
+ try{const j=await api('register',{key:o.key.trim(),name:o.name.trim(),dept:o.dept});CFG.token=j.token;saveCfg();me=j.me;toast(T('등록 요청을 보냈습니다. 승인을 기다리세요','Solicitud enviada; espere autorización'));render()}catch(x){toast(errMsg(x))}});
+document.addEventListener('click',e=>{if(e.target.closest('#rqRef'))refresh()});
+
+/* ---------- dashboard ---------- */
+let trM='cnt',paM='ng';const charts={};
+function range(){const p=$('#fPer').value,t=today();if(p==='all')return['0000-01-01','9999-12-31'];if(p==='ytd')return[t.slice(0,4)+'-01-01',t];
+ if(p==='cus')return[$('#fFrom').value||'0000-01-01',$('#fTo').value||'9999-12-31'];const d=new Date();d.setMonth(d.getMonth()-Number(p)+1);d.setDate(1);return[ymd(d),t]}
+function prevRange([a,b]){if(a.startsWith('0000'))return null;const n=days(a,b)+1,e=pd(a);e.setDate(e.getDate()-1);const s=new Date(e);s.setDate(s.getDate()-n+1);return[ymd(s),ymd(e)]}
+function sel(){return{stg:$$('#fStg input:checked').map(i=>i.value),prod:$('#fProd').value,cust:$('#fCust').value}}
+function fD(r,f){return S.d.filter(d=>d.date>=r[0]&&d.date<=r[1]&&f.stg.includes(d.stage)&&(!f.prod||d.product===f.prod)&&(!f.cust||d.customer===f.cust))}
+function fI(r,f){return S.i.filter(i=>i.date>=r[0]&&i.date<=r[1]&&f.stg.includes(i.stage)&&(!f.prod||i.product===f.prod))}
+function rate(ds,is,stage){const ng=ds.reduce((s,d)=>s+num(d.ngQty),0),ins=is.reduce((s,i)=>s+num(i.qty),0);
+ if(ins>0)return{ng,ins,v:stage==='CUS'?ng/ins*1e6:ng/ins*100,lot:false};const lot=ds.reduce((s,d)=>s+num(d.inspQty),0);return{ng,ins:lot,v:lot>0?(stage==='CUS'?ng/lot*1e6:ng/lot*100):null,lot:true}}
+const rTxt=(r,stage)=>r.v==null?'–':stage==='CUS'?fmt(Math.round(r.v))+' PPM':pct(r.v);
+const over=(r,stage,thr)=>r.v!=null&&(stage==='CUS'?r.v>thr*1e4:r.v>thr);
+function rDash(){const r=range(),f=sel(),thr=num($('#fThr').value)||3,D=fD(r,f),I=fI(r,f),pr=prevRange(r);
+ const nOpen=D.filter(d=>d.status!=='closed').length,acts=S.a.filter(a=>D.some(d=>d.id===a.defectId)),od=acts.filter(overdue).length;
+ const cl=D.filter(d=>d.status==='closed'&&d.closedAt),lt=cl.length?cl.reduce((s,d)=>s+days(d.date,d.closedAt),0)/cl.length:null;
+ const cus=rate(D.filter(d=>d.stage==='CUS'),I.filter(i=>i.stage==='CUS'),'CUS');
+ $('#kpis').innerHTML=[[B('등록 건수','Casos registrados'),fmt(D.length)],[B('NG 수량(EA)','Piezas NG'),fmt(D.reduce((s,d)=>s+num(d.ngQty),0))],[B('미결 건수','Casos abiertos'),fmt(nOpen),nOpen>0],[B('기한 초과 대책','Acciones vencidas'),fmt(od),od>0],[B('평균 종결 리드타임','Días promedio a cierre'),lt==null?'–':lt.toFixed(1)+'일'],[B('고객 불량','Reclamos de cliente'),f.stg.includes('CUS')?rTxt(cus,'CUS'):'–',cus.v>thr*1e4]]
+  .map(([l,v,hot])=>`<div class="kpi${hot?' hot':''}"><small>${l}</small><b>${v}</b></div>`).join('');
+ $('#stiles').innerHTML=STG.filter(s=>f.stg.includes(s.k)).map(s=>{const ds=D.filter(d=>d.stage===s.k),rt=rate(ds,I.filter(i=>i.stage===s.k),s.k);
+  let dlt='';if(pr&&rt.v!=null){const p=rate(fD(pr,f).filter(d=>d.stage===s.k),fI(pr,f).filter(i=>i.stage===s.k),s.k);if(p.v!=null&&p.v>0){const c=(rt.v-p.v)/p.v*100;dlt=`<span class="dl ${c>0?'up':'dn'}">${c>0?'▲':'▼'} ${Math.abs(c).toFixed(0)}% 직전 동기간 대비 · vs. periodo anterior</span>`}}
+  return `<div class="st" style="--c:${stc(s.k)}"><h3>${s.n}<small>${s.f}<br>${s.e}</small></h3><div class="big${over(rt,s.k,thr)?' hot':''}">${rTxt(rt,s.k)}</div>${dlt}
+  <dl><dt>불량 건수 · Casos</dt><dd>${fmt(ds.length)}</dd><dt>NG 수량 · Piezas NG</dt><dd>${fmt(rt.ng)}</dd><dt>${s.k==='CUS'?'출하 · Embarcado':'검사 · Inspeccionado'}${rt.lot?' (Lot)':''}</dt><dd>${fmt(rt.ins)}</dd><dt>미결 · Abiertos</dt><dd>${fmt(ds.filter(d=>d.status!=='closed').length)}</dd></dl></div>`}).join('')||`<p class="notice">${B('단계를 하나 이상 선택하세요.','Seleccione al menos una etapa.')}</p>`;
+ const al=[];const P=uniq(D.map(d=>d.product));
+ P.forEach(p=>f.stg.forEach(k=>{const rt=rate(D.filter(d=>d.product===p&&d.stage===k),I.filter(i=>i.product===p&&i.stage===k),k);if(!rt.lot&&over(rt,k,thr)){const lim=k==='CUS'?fmt(thr*1e4)+' PPM':thr+'%';al.push(['',`${p} · ${SN[k]} 불량률 ${rTxt(rt,k)} — 기준 ${lim} 초과`,`${p} · ${SN[k]} tasa ${rTxt(rt,k)} — excede el límite ${lim}`])}}));
+ const t=today(),m30=ymd(new Date(Date.now()-30*864e5)),m120=ymd(new Date(Date.now()-120*864e5));
+ uniq(S.d.map(d=>d.defectType)).forEach(ty=>{const now=S.d.filter(d=>d.defectType===ty&&d.date>m30&&d.date<=t).length,base=S.d.filter(d=>d.defectType===ty&&d.date>m120&&d.date<=m30).length/3;if(now>=3&&now>=2*Math.max(base,1))al.push(['w',`'${ty}' 최근 30일 ${now}건 — 이전 월평균 ${base.toFixed(1)}건 대비 급증`,`'${tyEs(ty)||ty}' ${now} casos en 30 días — aumento vs. promedio mensual de ${base.toFixed(1)}`])});
+ if(od)al.push(['w',`기한을 넘긴 대책 ${od}건 — 대책 F/up 탭에서 확인`,`${od} acciones vencidas — revisar en Seguimiento`]);
+ $('#alerts').innerHTML=al.slice(0,6).map(([c,k,e])=>`<div class="al ${c}">${B(h(k),h(e))}</div>`).join('');
+ charts.data={D,I,f,r,thr};drawCharts();
+ const PP=P.map(p=>[p,D.filter(d=>d.product===p).reduce((s,d)=>s+num(d.ngQty),0)]).sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>x[0]);
+ const ks=STG.filter(s=>f.stg.includes(s.k));
+ $('#heat').innerHTML=PP.length?`<table class="heat stack"><thead><tr><th>${B('품번','Parte')}</th>${ks.map(s=>`<th>${SN[s.k]}</th>`).join('')}<th>${B('NG 합계','Total NG')}</th></tr></thead><tbody>${PP.map(p=>{const m=mOf(p);return `<tr><td>${h(p)}${m?`<div class="mu" style="font-size:12px">${h(m.name)}</div>`:''}</td>${ks.map(s=>{const rt=rate(D.filter(d=>d.product===p&&d.stage===s.k),I.filter(i=>i.product===p&&i.stage===s.k),s.k);
+  const lvl=rt.v==null?0:Math.min(1,s.k==='CUS'?rt.v/(thr*2e4):rt.v/(thr*2));return `<td class="c${over(rt,s.k,thr)?' over':''}" style="background:color-mix(in srgb,var(--acc) ${Math.round(lvl*45)}%,transparent)">${rt.v==null?'<span class="mu">–</span>':rTxt(rt,s.k)+(rt.lot?'*':'')}</td>`}).join('')}<td class="c">${fmt(D.filter(d=>d.product===p).reduce((s,d)=>s+num(d.ngQty),0))}</td></tr>`}).join('')}</tbody></table><p class="mu" style="font-size:12px;margin:6px 0 0">${B('* 검사실적 미입력 — 불량 보고서의 Lot 수량 기준','* Sin datos de inspección — se usa la cantidad del lote del reporte')}</p>`:`<p class="notice">${B('기간 내 불량이 없습니다.','Sin defectos en el periodo.')}</p>`;
+ const bar=(rows,max)=>rows.map(([l,segs,tot])=>`<div class="bar"><span>${l}</span><div class="tr">${segs.map(([v,c])=>`<span style="width:${max?v/max*100:0}%;background:${c}"></span>`).join('')}</div><span class="num">${tot}</span></div>`).join('');
+ const m4=M4.map(([k,ko,es])=>[B(k,ko+' · '+es),D.filter(d=>d.rootCat===k).length,0]);m4.push([B('미분석','Sin análisis'),D.filter(d=>!d.rootCat).length,1]);const mx=Math.max(...m4.map(x=>x[1]),1);
+ $('#m4').innerHTML=bar(m4.map(([l,v,u])=>[l,[[v,u?'var(--mu)':'var(--band)']],v]),mx);
+ const pp=STA.map(([k,ko,es])=>[B(ko,es),D.filter(d=>(d.status||'open')===k).length]),px=Math.max(...pp.map(x=>x[1]),1);
+ $('#pipe').innerHTML=bar(pp.map(([l,v],i)=>[l,[[v,i===5?'var(--ok)':i===0?'var(--acc)':'var(--sIQC)']],v]),px);
+ const dr=DEPT.map(([d,e])=>[B(d,e),acts.filter(x=>x.dept===d)]).filter(x=>x[1].length),dx=Math.max(...dr.map(x=>x[1].length),1);
+ $('#dept').innerHTML=dr.length?bar(dr.map(([d,a])=>{const o=a.filter(overdue).length,dn=a.filter(x=>x.status==='done').length,dg=a.filter(x=>x.status==='doing'&&!overdue(x)).length,op=a.length-o-dn-dg;return[d,[[dn,'var(--ok)'],[dg,'var(--sIQC)'],[op,'var(--mu)'],[o,'var(--acc)']],`${dn}/${a.length}`]}),dx):`<p class="notice">${B('등록된 대책이 없습니다.','No hay acciones registradas.')}</p>`;
+ const W={};D.forEach(d=>{const k=(d.reporter||'미기재 / Sin dato')+'\u0001'+d.stage;(W[k]=W[k]||{n:0,q:0}).n++;W[k].q+=num(d.ngQty)});
+ const wr=Object.entries(W).sort((a,b)=>b[1].n-a[1].n).slice(0,10);
+ $('#who').innerHTML=wr.length?`<table class="heat stack"><thead><tr><th>${B('등록자','Usuario')}</th><th>${B('단계','Etapa')}</th><th>${B('건수','Casos')}</th><th>${B('NG 수량','Piezas NG')}</th></tr></thead><tbody>${wr.map(([k,v])=>{const[n,s]=k.split('\u0001');return `<tr><td>${h(n)}</td><td class="c"><span class="sb" style="--c:${stc(s)}">${SN[s]||h(s)}</span></td><td class="c">${v.n}</td><td class="c">${fmt(v.q)}</td></tr>`}).join('')}</tbody></table>`:`<p class="notice">${B('데이터가 없습니다.','Sin datos.')}</p>`}
+function months(r,D){let a=r[0].startsWith('0000')?(D.map(d=>d.date).sort()[0]||today()):r[0];const b=r[1].startsWith('9999')?today():r[1];const out=[];let d=pd(a.slice(0,7)+'-01');const e=b.slice(0,7);
+ while(ymd(d).slice(0,7)<=e&&out.length<36){out.push(ymd(d).slice(0,7));d.setMonth(d.getMonth()+1)}return out}
+function drawCharts(){if(view!=='dashboard'||!charts.data)return;if(!window.Chart){$$('.fig').forEach(f=>f.innerHTML=`<p class="notice">${B('차트 라이브러리를 불러오지 못했습니다.','No se pudo cargar la librería de gráficas.')}</p>`);return}
+ const{D,I,f,r}=charts.data;const ink=col('--mu'),ln=col('--ln');
+ Chart.defaults.font.family='"Red Hat Text","Noto Sans KR",sans-serif';Chart.defaults.color=ink;Chart.defaults.borderColor=ln;
+ const mk=(id,cfg)=>{charts[id]?.destroy();charts[id]=new Chart($('#'+id),cfg)};const ks=STG.filter(s=>f.stg.includes(s.k)),M=months(r,D);
+ const ds=ks.map(s=>{const c=col('--s'+s.k);const data=M.map(m=>{const dd=D.filter(d=>d.stage===s.k&&d.date.startsWith(m));if(trM==='cnt')return dd.length;if(trM==='ng')return dd.reduce((a,d)=>a+num(d.ngQty),0);
+  const rt=rate(dd,I.filter(i=>i.stage===s.k&&i.date.startsWith(m)),s.k);return rt.v==null?null:+(s.k==='CUS'?rt.v/1e4:rt.v).toFixed(3)});
+  return trM==='rate'?{type:'line',label:SN[s.k],data,borderColor:c,backgroundColor:c,tension:.25,spanGaps:true,pointRadius:3,_k:s.k}:{label:SN[s.k],data,backgroundColor:c,borderRadius:3,stack:'a',_k:s.k}});
+ mk('cTrend',{type:trM==='rate'?'line':'bar',data:{labels:M.map(m=>m.slice(2).replace('-','.')),datasets:ds},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+  plugins:{legend:{position:'bottom',labels:{boxWidth:10}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${trM==='rate'?(c.dataset._k==='CUS'?fmt(Math.round(c.raw*1e4))+' PPM':c.raw+'%'):fmt(c.raw)}`}}},
+  scales:{x:{stacked:trM!=='rate',grid:{display:false}},y:{stacked:trM!=='rate',beginAtZero:true,title:{display:true,text:trM==='cnt'?'건 · casos':trM==='ng'?'EA · pzs':'%'}}}}});
+ const TT={};D.forEach(d=>{const k=d.defectType||'미기재';TT[k]=(TT[k]||0)+(paM==='ng'?num(d.ngQty):1)});const tp=Object.entries(TT).sort((a,b)=>b[1]-a[1]).slice(0,10),tot=Object.values(TT).reduce((a,b)=>a+b,0);
+ let cum=0;const cu=tp.map(x=>(cum+=x[1],+(cum/tot*100).toFixed(1)));const acc=col('--acc'),band=col('--sIQC'),mu=col('--mu');const k80=cu.findIndex(v=>v>=80);
+ const sh=s=>s.length>9?s.slice(0,9)+'…':s;
+ mk('cPareto',{data:{labels:tp.map(x=>[sh(x[0]),sh(tyEs(x[0]))]),datasets:[{type:'bar',label:paM==='ng'?'NG 수량 · Piezas':'건수 · Casos',data:tp.map(x=>x[1]),backgroundColor:tp.map((x,i)=>i<=k80?band:mu),borderRadius:3,yAxisID:'y'},{type:'line',label:'누적 % · Acumulado',data:cu,borderColor:acc,backgroundColor:acc,yAxisID:'y1',pointRadius:3}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:c=>tyT(tp[c[0].dataIndex][0])}}},scales:{x:{grid:{display:false},ticks:{maxRotation:50,minRotation:30,font:{size:11}}},y:{beginAtZero:true},y1:{position:'right',min:0,max:100,grid:{display:false},ticks:{callback:v=>v+'%'}}}}});
+ $('#paNote').innerHTML=tp.length?B(h(`상위 ${k80+1}개 유형이 전체의 ${cu[k80]}% — ${tp.slice(0,Math.min(3,k80+1)).map(x=>x[0]).join(', ')} 우선 개선`),h(`Los ${k80+1} tipos principales suman ${cu[k80]}% — priorizar ${tp.slice(0,Math.min(3,k80+1)).map(x=>tyEs(x[0])||x[0]).join(', ')}`)):'';
+ const P=uniq(D.map(d=>d.product)).map(p=>[p,D.filter(d=>d.product===p).reduce((s,d)=>s+num(d.ngQty),0)]).sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]);
+ mk('cProd',{type:'bar',data:{labels:P,datasets:ks.map(s=>({label:SN[s.k],data:P.map(p=>D.filter(d=>d.product===p&&d.stage===s.k).reduce((a,d)=>a+num(d.ngQty),0)),backgroundColor:col('--s'+s.k),borderRadius:3}))},
+  options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10}}},scales:{x:{stacked:true,beginAtZero:true},y:{stacked:true,grid:{display:false}}}}})}
+$('#trSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;trM=b.dataset.m;$$('#trSeg button').forEach(x=>x.classList.toggle('on',x===b));drawCharts()};
+$('#paSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;paM=b.dataset.m;$$('#paSeg button').forEach(x=>x.classList.toggle('on',x===b));drawCharts()};
+$('#fPer').onchange=()=>{const c=$('#fPer').value==='cus';$('#fCusW').hidden=$('#fCusW2').hidden=!c;rDash()};
+['#fFrom','#fTo','#fProd','#fCust'].forEach(q=>$(q).addEventListener('change',rDash));$('#fStg').addEventListener('change',rDash);
+$('#fThr').addEventListener('change',()=>{try{localStorage.setItem('qms-thr',$('#fThr').value)}catch(e){}rDash()});
+const themeObs=new MutationObserver(()=>view==='dashboard'&&drawCharts());themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+/* ---------- register ---------- */
+let files=[];const auto={};
+function thumbs(){$('#rThumbs').innerHTML=files.map((f,i)=>`<figure><img src="${f.u}" alt="사진 ${i+1}" data-big="${f.u}"><button type="button" data-rm="${i}" aria-label="삭제 / Borrar">×</button></figure>`).join('')}
+function addFiles(list){for(const f of list){if(!f.type.startsWith('image/'))continue;files.push({f,u:URL.createObjectURL(f)})}thumbs()}
+$('#camBtn').onclick=()=>$('#rCam').click();$('#galBtn').onclick=()=>$('#rFile').click();
+$('#rCam').onchange=e=>{addFiles(e.target.files);e.target.value=''};$('#rFile').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+['dragover','dragenter'].forEach(t=>$('#drop').addEventListener(t,e=>{e.preventDefault();$('#drop').classList.add('on')}));
+['dragleave','drop'].forEach(t=>$('#drop').addEventListener(t,e=>{e.preventDefault();$('#drop').classList.remove('on');if(t==='drop')addFiles(e.dataTransfer.files)}));
+$('#rThumbs').onclick=e=>{const r=e.target.dataset.rm;if(r!=null){URL.revokeObjectURL(files[r].u);files.splice(r,1);thumbs()}};
+function fillFromMaster(){const F=$('#regForm'),pn=F.product.value.trim(),m=mOf(pn),hn=$('#rHint');
+ if(!pn){hn.textContent='';return}if(!m){hn.className='hint no';hn.textContent=S.m.length?'Master에 없는 품번 · No está en el maestro':'';return}
+ [['partName','name'],['customer','customer'],['line','line'],['supplier','supplier']].forEach(([f,k])=>{const el=F[f];if(m[k]&&(!el.value||el.value===auto[f])){el.value=m[k];auto[f]=m[k]}});
+ hn.className='hint';hn.textContent='Master 자동 입력 · Llenado desde maestro'}
+$('#rPn').addEventListener('change',fillFromMaster);$('#rPn').addEventListener('input',()=>{if(mOf($('#rPn').value))fillFromMaster()});
+async function shrink(f){try{const b=await createImageBitmap(f),s=Math.min(1,1280/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+ return await new Promise(r=>c.toBlob(x=>r(x||f),'image/jpeg',.78))}catch(e){return f}}
+async function upPhotos(list){const out=[];for(const f of list){const r=await assets.upload(await shrink(f));out.push({id:r.id,at:Date.now(),by:myUid})}return out}
+$('#regForm').addEventListener('reset',()=>{files.forEach(f=>URL.revokeObjectURL(f.u));files=[];thumbs();Object.keys(auto).forEach(k=>delete auto[k]);setTimeout(()=>{$('#regForm').date.value=today();$('#rRep').value=myLabel();$('#rHint').textContent=''},0)});
+$('#regForm').addEventListener('submit',async e=>{e.preventDefault();if(!db){toast(T('데이터에 연결되지 않았습니다','Sin conexión a datos'));return}if(!guard())return;
+ const o=Object.fromEntries(new FormData(e.target));const btn=$('#rSubmit');btn.disabled=true;
+ try{const photos=files.length&&assets?await upPhotos(files.map(x=>x.f)):[];const ref=db.collection('defects').doc();const yymm=o.date.slice(2,4)+o.date.slice(5,7);
+  const no=`${o.stage}-${yymm}-${ref.id.slice(-4).toUpperCase()}`;const now=Date.now();
+  await ref.set({no,stage:o.stage,date:o.date,product:o.product.trim(),partName:o.partName||'',customer:o.customer||'',line:o.line||'',supplier:o.supplier||'',lot:o.lot||'',severity:o.severity,defectType:o.defectType.trim(),
+   ngQty:num(o.ngQty),inspQty:num(o.inspQty),reporter:myLabel(),reporterUid:myUid,desc:o.desc||'',photos,status:'open',why:['','','','',''],history:[{s:'open',at:now,by:myUid}],createdAt:now,updatedAt:now});
+  e.target.reset();toast(`${no} 등록 완료 · Registrado`);location.hash='#d-'+ref.id}
+ catch(err){toast(err&&err.code?errMsg(err):T('사진 업로드 또는 저장 실패','Error al subir fotos o guardar'))}finally{btn.disabled=false}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-big],img[data-ph]');if(b&&(b.dataset.big||b.src)){$('#lbImg').src=b.dataset.big||b.src;$('#lb').classList.add('on')}});
+$('#lb').onclick=()=>$('#lb').classList.remove('on');document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#lb').classList.remove('on');$('#man').classList.remove('on')}});
+
+/* ---------- list ---------- */
+function rList(){const q=$('#lQ').value.trim().toLowerCase(),s=$('#lStg').value,st=$('#lSt').value,p=$('#lProd').value;
+ const L=S.d.filter(d=>(!s||d.stage===s)&&(!p||d.product===p)&&(!st||(st==='_open'?d.status!=='closed':d.status===st))&&(!q||[d.no,d.product,d.defectType,tyEs(d.defectType),d.desc,d.lot,d.partName,d.customer].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.date+b.createdAt).localeCompare(a.date+a.createdAt));
+ $('#lTbl tbody').innerHTML=L.map(d=>{const a=actsOf(d.id),dn=a.filter(x=>x.status==='done').length,o=a.filter(overdue).length,age=d.status==='closed'&&d.closedAt?days(d.date,d.closedAt):days(d.date,today());
+  return `<tr class="lk" data-go="${h(d.id)}"><td><b>${h(d.no)}</b></td><td><span class="sb" style="--c:${stc(d.stage)}">${SN[d.stage]||h(d.stage)}</span></td><td>${h(d.date)}</td><td>${h(d.product)}<div class="mu" style="font-size:12px">${h(d.partName)}</div></td><td>${tyH(d.defectType)}</td><td class="num">${fmt(d.ngQty)}</td><td class="sev ${h(d.severity)}">${h(d.severity)}</td><td><span class="ss ${d.status==='closed'?'closed':d.status==='open'?'open':''}">${stH(d.status)}</span></td><td>${a.length?`${dn}/${a.length}${o?` <span class="od">초과 ${o} · Venc.</span>`:''}`:'<span class="mu">–</span>'}</td><td class="num">${age}일</td></tr>`}).join('')||`<tr><td colspan="10" class="mu" style="padding:20px">${ok.d?B('조건에 맞는 불량이 없습니다.','No hay defectos con ese filtro.'):B('불러오는 중…','Cargando…')}</td></tr>`;
+ $('#lCnt').textContent=`${L.length}건 · casos`}
+['#lQ','#lStg','#lSt','#lProd'].forEach(q=>$(q).addEventListener('input',rList));
+$('#lTbl').onclick=e=>{const r=e.target.closest('[data-go]');if(r)location.hash='#d-'+r.dataset.go};
+
+/* ---------- detail ---------- */
+function rDetail(){const d=dById(detailId),el=$('#v-detail');if(!d){el.innerHTML=`<p class="notice">${ok.d?B('해당 불량을 찾을 수 없습니다.','No se encontró el defecto.')+' <a href="#list">← 목록 · Lista</a>':B('불러오는 중…','Cargando…')}</p>`;return}
+ const si=STA.findIndex(x=>x[0]===(d.status||'open')),A=actsOf(d.id),why=d.why||[],dis=allowed()?'':' disabled';
+ const fld=(f,ko,es,type='text',cls='')=>`<label class="${cls}">${B(ko,es)}<input type="${type}" data-f="${f}" value="${h(d[f])}"${f==='product'?' list="dlProd"':''}></label>`;
+ const arow=a=>`<tr data-aid="${h(a.id)}"><td><select data-a="dept">${opt(DEPT.map(([k,e])=>[k,T(k,e)]),a.dept)}</select></td><td><input data-a="task" value="${h(a.task)}"></td><td><input data-a="owner" value="${h(a.owner)}" style="width:7em"></td><td><input type="date" data-a="due" value="${h(a.due)}"${overdue(a)?' style="border-color:var(--acc)"':''}></td><td><select data-a="status">${opt(ACS,a.status)}</select></td><td><input data-a="result" value="${h(a.result)}" placeholder="실행 결과 / Resultado"></td><td><button type="button" class="ib" data-adel="${h(a.id)}" aria-label="삭제 / Borrar">×</button></td></tr>`;
+ const atbl=k=>{const L=A.filter(a=>a.kind===k).sort((a,b)=>(a.due||'').localeCompare(b.due||''));return L.length?`<div class="scroll"><table class="act stack"><thead><tr><th>${B('부서','Depto.')}</th><th>${B('대책 내용','Acción')}</th><th>${B('담당','Responsable')}</th><th>${B('기한','Compromiso')}</th><th>${B('상태','Estatus')}</th><th>${B('결과','Resultado')}</th><th></th></tr></thead><tbody>${L.map(arow).join('')}</tbody></table></div>`:`<p class="mu" style="font-size:13px;margin:4px 0">${BI('등록된 대책 없음','Sin acciones')}</p>`};
+ el.innerHTML=`<div class="vh"><div><a href="#list" class="mu" style="font-size:13px">← 불량 현황 · Lista de defectos</a><h2 style="margin-top:4px">${h(d.no)} <span class="sb" style="--c:${stc(d.stage)};vertical-align:middle">${SN[d.stage]||''}</span>${d.sample?' <span class="tag">샘플 · Ejemplo</span>':''}</h2>
+  <p class="mu">${h(d.product)} ${h(d.partName)} · ${tyH(d.defectType)} · NG ${fmt(d.ngQty)} EA · ${d.status==='closed'&&d.closedAt?days(d.date,d.closedAt):days(d.date,today())}일/días</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#tree-${h(d.id)}" style="text-decoration:none">Logic Tree 분석<span class="es">Árbol lógico</span></a><button class="btn" id="dDel"${isAdm?"":" hidden"}>삭제<span class="es">Borrar</span></button></div></div>
+  <fieldset${dis}>
+  <div class="steps" id="steps">${STA.map(([k,ko,es],i)=>`<button type="button" data-s="${k}" class="${i<si?'done':i===si?'cur':''}">${i+1}. ${B(ko,es)}</button>`).join('')}</div>
+  <div class="dg">
+   <div class="card"><h3>${B('불량 정보','Información del defecto')}</h3><div class="kv">
+    <label>${B('발견 단계','Etapa')}<select data-f="stage">${opt(STG.map(s=>[s.k,s.n+' '+T(s.f,s.e)]),d.stage)}</select></label>${fld('date','발생일','Fecha','date')}
+    ${fld('product','품번','No. de parte')}${fld('partName','품명','Descripción')}${fld('customer','고객사','Cliente')}${fld('line','라인/설비','Línea/Máquina')}${fld('supplier','협력사','Proveedor')}${fld('lot','Lot No.','Lote')}
+    ${fld('defectType','불량 유형','Tipo de defecto')}<label>${B('심각도','Severidad')}<select data-f="severity">${opt(SEV,d.severity)}</select></label>
+    ${fld('ngQty','불량 수량','Piezas NG','number')}${fld('inspQty','검사/Lot 수량','Cant. inspeccionada','number')}
+    <label class="s2">${B('등록자','Registrado por')}<input value="${h(d.reporter)}" readonly></label>
+    <label class="s2">${B('현상 설명','Descripción')}<textarea data-f="desc" rows="3">${h(d.desc)}</textarea></label></div></div>
+   <div class="card"><h3>${B('사진','Fotos')} <span style="display:flex;gap:6px">${assets?`<button type="button" class="btn sm pri" id="dCam">카메라 · Cámara</button><button type="button" class="btn sm" id="addPh">파일 · Archivo</button><input type="file" id="phCam" accept="image/*" capture="environment" hidden><input type="file" id="phIn" accept="image/*" multiple hidden>`:''}</span></h3>
+    <div class="thumbs">${(d.photos||[]).map((p,i)=>{return `<figure><img data-ph="${h(p.id)}" alt="사진 ${i+1}" loading="lazy"><button type="button" data-phdel="${i}" aria-label="삭제 / Borrar">×</button></figure>`}).join('')||`<p class="mu">${BI('첨부된 사진이 없습니다.','Sin fotos.')}</p>`}</div>
+    <h3 style="margin-top:16px">${B('긴급 조치 (Containment)','Contención')}</h3><textarea data-f="containment" rows="3" placeholder="재고 선별, 출하 보류, 고객 통보 / Selección de inventario, retención, aviso al cliente">${h(d.containment)}</textarea></div>
+   <div class="card"><h3>${B('원인 분석','Análisis de causa')} <span class="ct">품질 엔지니어 · Ingeniero de calidad</span></h3><div class="kv">
+    ${fld('engineer','담당 엔지니어','Ingeniero')}<label>${B('근본원인 4M','Categoría 4M')}<select data-f="rootCat"><option value="">선택 / Elegir</option>${opt(M4.map(([k,ko,es])=>[k,`${k} · ${ko} / ${es}`]),d.rootCat)}</select></label>
+    <label class="s2">${B('근본 원인','Causa raíz')}<textarea data-f="rootCause" rows="2">${h(d.rootCause)}</textarea></label>
+    <label class="s2">${B('발생 원인 (왜 만들어졌나)','Causa de ocurrencia (¿por qué se generó?)')}<textarea data-f="occCause" rows="2">${h(d.occCause)}</textarea></label>
+    <label class="s2">${B('유출 원인 (왜 못 걸렀나)','Causa de fuga (¿por qué no se detectó?)')}<textarea data-f="outCause" rows="2">${h(d.outCause)}</textarea></label></div>
+    <h3 style="margin-top:14px">${B('5-Why','5 porqués')}</h3><div class="why">${[0,1,2,3,4].map(i=>`<div>Why ${i+1}<input data-why="${i}" value="${h(why[i])}"></div>`).join('')}</div></div>
+   <div class="card"><h3>${B('대책 수립 · F/up','Contramedidas y seguimiento')}</h3>
+    <div class="sub">${BI('단기 대책','Corto plazo')}</div>${atbl('short')}
+    <div class="sub" style="margin-top:10px">${BI('장기(항구) 대책','Largo plazo (permanente)')}</div>${atbl('long')}
+    <form class="addact" id="addAct"><select name="kind"><option value="short">단기 / Corto</option><option value="long">장기 / Largo</option></select><select name="dept">${opt(DEPT.map(([k,e])=>[k,T(k,e)]))}</select>
+     <input name="task" placeholder="대책 내용 / Acción" required class="w"><input name="owner" placeholder="담당자 / Responsable"><input type="date" name="due" required><button class="btn sm pri">추가 · Agregar</button></form>
+    <h3 style="margin-top:16px">${B('효과 검증','Verificación de efectividad')}</h3><div class="kv">${fld('verifyDate','검증일','Fecha de verificación','date')}<label>${B('재발 여부','Reincidencia')}<select data-f="recur">${opt([['','미확인 / Sin confirmar'],['no','재발 없음 / Sin reincidencia'],['yes','재발 / Reincidió']],d.recur||'')}</select></label>
+    <label class="s2">${B('검증 결과','Resultado de verificación')}<textarea data-f="verify" rows="2" placeholder="대책 후 불량률, 추적 Lot, 고객 확인 / Tasa después de la acción, lotes, confirmación del cliente">${h(d.verify)}</textarea></label></div></div>
+  </div></fieldset>
+  <div class="card" style="margin-top:12px"><h3>${B('이력','Historial')}</h3><ol class="hist">${(d.history||[]).map(x=>`<li>${new Date(x.at).toLocaleString('ko-KR')} · ${stH(x.s)}${x.by?` · <span data-uid="${h(x.by)}"></span>`:''}</li>`).join('')}</ol></div>`;
+ const lab={};S.dv.forEach(v=>lab[v.id]=v.name);$$('#v-detail [data-uid]').forEach(x=>x.textContent=lab[x.dataset.uid]||'');loadPhotos($('#v-detail'))}
+$('#v-detail').addEventListener('change',async e=>{const t=e.target,d=dById(detailId);if(!d)return;
+ if(t.dataset.f){let v=t.value;if(t.type==='number')v=num(v);if(d[t.dataset.f]===v)return;const data={[t.dataset.f]:v};
+  if(t.dataset.f==='product'){const m=mOf(v);if(m){if(m.name)data.partName=m.name;if(m.customer)data.customer=m.customer}}upd('defects',d.id,data);return}
+ if(t.dataset.why!=null){const w=[0,1,2,3,4].map(i=>$(`#v-detail [data-why="${i}"]`).value);upd('defects',d.id,{why:w});return}
+ if(t.dataset.a){const id=t.closest('[data-aid]').dataset.aid,data={[t.dataset.a]:t.value};if(t.dataset.a==='status')data.doneAt=t.value==='done'?today():'';upd('actions',id,data);return}
+ if(t.id==='phIn'||t.id==='phCam'){const fl=[...t.files];t.value='';if(!fl.length||!guard())return;toast(T('사진 업로드 중…','Subiendo fotos…'));
+  try{const ph=await upPhotos(fl);const cur=dById(detailId);if(await upd('defects',d.id,{photos:[...(cur.photos||[]),...ph]}))toast(T('사진을 추가했습니다','Fotos agregadas'))}catch(x){toast(T('업로드 실패','Error al subir'))}}});
+$('#v-detail').addEventListener('click',async e=>{const d=dById(detailId);if(!d)return;const t=e.target;
+ const s=t.closest('[data-s]');if(s){const k=s.dataset.s;if(k===d.status||!guard())return;const data={status:k,history:[...(d.history||[]),{s:k,at:Date.now(),by:myUid}].slice(-40)};data.closedAt=k==='closed'?today():'';
+  if(k==='closed'&&actsOf(d.id).some(a=>a.status!=='done')&&!await ask(T('완료되지 않은 대책이 있습니다. 그래도 종결할까요?','Hay acciones pendientes. ¿Cerrar de todos modos?')))return;upd('defects',d.id,data);return}
+ const ad=t.closest('[data-adel]');if(ad){if(guard()&&await ask(T('이 대책을 삭제할까요?','¿Borrar esta acción?')))db.collection('actions').doc(ad.dataset.adel).delete().catch(x=>toast(errMsg(x)));return}
+ if(t.dataset.phdel!=null){if(!guard()||!await ask(T('사진을 삭제할까요?','¿Borrar la foto?')))return;const ph=[...(d.photos||[])];const[rm]=ph.splice(Number(t.dataset.phdel),1);if(await upd('defects',d.id,{photos:ph})&&assets&&rm)assets.delete(rm.id).catch(()=>{});return}
+ if(t.closest('#addPh')){$('#phIn').click();return}if(t.closest('#dCam')){$('#phCam').click();return}
+ if(t.closest('#dDel')){if(!guard()||!await ask(T(`${d.no}와 연결된 대책·Logic Tree를 모두 삭제합니다. 되돌릴 수 없습니다.`,'Se borrará el defecto con sus acciones y árbol. No se puede deshacer.')))return;
+  try{for(const a of actsOf(d.id))await db.collection('actions').doc(a.id).delete();await db.collection('trees').doc(d.id).delete();await db.collection('defects').doc(d.id).delete();toast(T('삭제했습니다','Borrado'));location.hash='#list'}catch(x){toast(errMsg(x))}}});
+$('#v-detail').addEventListener('submit',async e=>{if(e.target.id!=='addAct')return;e.preventDefault();if(!guard())return;const o=Object.fromEntries(new FormData(e.target)),d=dById(detailId);
+ try{await db.collection('actions').doc().set({defectId:d.id,defNo:d.no,kind:o.kind,dept:o.dept,task:o.task,owner:o.owner,due:o.due,status:'open',result:'',doneAt:'',by:myUid,createdAt:Date.now(),updatedAt:Date.now()});
+  if(d.status==='open'||d.status==='analysis')upd('defects',d.id,{status:'cm',history:[...(d.history||[]),{s:'cm',at:Date.now(),by:myUid}].slice(-40)});e.target.reset()}catch(x){toast(errMsg(x))}});
+
+/* ---------- follow-up ---------- */
+function rFu(){const dp=$('#fuDept').value,st=$('#fuSt').value,k=$('#fuKind').value,q=$('#fuQ').value.trim().toLowerCase();
+ const L=S.a.filter(a=>(!dp||a.dept===dp)&&(!k||a.kind===k)&&(st===''||(st==='todo'?a.status!=='done':st==='done'?a.status==='done':overdue(a)))&&(!q||[a.owner,a.task,a.result,a.defNo].join(' ').toLowerCase().includes(q)))
+  .sort((a,b)=>(overdue(b)-overdue(a))||(a.due||'9').localeCompare(b.due||'9'));
+ $('#fuTbl tbody').innerHTML=L.map(a=>{const d=dById(a.defectId)||{};const dd=a.due?days(today(),a.due):null;
+  return `<tr data-aid="${h(a.id)}"><td><a href="#d-${h(a.defectId)}"><b>${h(d.no||a.defNo)}</b></a><div><span class="sb" style="--c:${stc(d.stage)}">${SN[d.stage]||''}</span></div></td><td>${h(d.product)}<div class="mu" style="font-size:12px">${tyH(d.defectType)}</div></td>
+  <td>${a.kind==='long'?B('장기','Largo'):B('단기','Corto')}</td><td>${DE[a.dept]?B(h(a.dept),DE[a.dept]):h(a.dept)}</td><td>${h(a.owner)}</td><td>${h(a.task)}</td><td class="num${overdue(a)?' od':''}">${h(a.due)}<div style="font-size:12px">${a.status==='done'?'완료 · Terminado '+h(a.doneAt):dd==null?'':dd<0?`D+${-dd}`:`D-${dd}`}</div></td>
+  <td><select data-a="status">${opt(ACS,a.status)}</select></td><td><input data-a="result" value="${h(a.result)}" placeholder="결과 / Resultado"></td></tr>`}).join('')||`<tr><td colspan="9" class="mu" style="padding:20px">${ok.a?B('해당 대책이 없습니다.','No hay acciones.'):B('불러오는 중…','Cargando…')}</td></tr>`;
+ $('#fuCnt').textContent=`${L.length}건 · acciones — 기한 초과 · vencidas ${L.filter(overdue).length}`}
+['#fuDept','#fuSt','#fuKind','#fuQ'].forEach(q=>$(q).addEventListener('input',rFu));
+$('#fuTbl').addEventListener('change',e=>{const t=e.target;if(!t.dataset.a)return;const id=t.closest('[data-aid]').dataset.aid,data={[t.dataset.a]:t.value};if(t.dataset.a==='status')data.doneAt=t.value==='done'?today():'';upd('actions',id,data)});
+
+/* ---------- logic tree ---------- */
+const TPL={
+ '미성형':[['Machine','사출 압력/속도 부족'],['Machine','계량 부족·쿠션량 부족'],['Machine','벤트 막힘(가스 트랩)'],['Machine','게이트/러너 막힘·협소'],['Material','수지 유동성(MFI) 저하·Lot 편차'],['Method','수지·금형 온도 설정 낮음']],
+ '버':[['Machine','형체력 부족'],['Machine','파팅면 마모·이물 끼임'],['Method','사출압·보압 과다'],['Method','수지 온도 과다'],['Machine','금형 평행도·형판 변형']],
+ '수축':[['Method','보압·보압시간 부족'],['Method','냉각시간 부족'],['Machine','게이트 조기 고화(게이트 작음)'],['Method','금형 온도 과다'],['Material','제품 두께 편차(리브·보스 설계)']],
+ '웰드':[['Method','수지·금형 온도 낮음'],['Method','사출 속도 느림'],['Machine','합류부 벤트 부족'],['Material','게이트 위치·유동 길이']],
+ '변형':[['Machine','금형 냉각 불균일'],['Machine','이젝터 불균형·취출 변형'],['Method','보압 과다(잔류응력)'],['Method','취출 후 적재·후수축 관리'],['Material','유리섬유 배향·수축률 편차']],
+ '탄화':[['Machine','가스 배기 불량'],['Method','사출 속도 과다'],['Method','실린더 체류시간 과다·열분해'],['Machine','히터 온도 이상']],
+ '은줄':[['Material','건조 불량(수분)'],['Method','수지 온도 과다·분해'],['Method','배압 부족(공기 혼입)'],['Material','재생재 비율·오염']],
+ '이물':[['Material','호퍼·건조기 오염'],['Material','재생재 오염'],['Machine','실린더 내 탄화물 박리'],['Environment','작업장 분진·청정도']],
+ '치수':[['Method','성형 조건 변동'],['Machine','금형 마모·코어 변형'],['Measurement','측정 방법·게이지 오차'],['Material','수지 Lot 수축률 편차']],
+ '찍힘':[['Man','취출·적재 취급 부주의'],['Method','포장재·간지 부적합'],['Machine','금형면·컨베이어 손상'],['Method','운반 대차·적재 단수']],
+ '포장':[['Method','라벨·식별 관리 미흡'],['Method','포장 작업 표준 미비'],['Method','이종품 동일 구역 동시 작업'],['Measurement','출하 검사 누락']]};
+const GEN={Man:['작업 표준 미준수','숙련도·교육 부족','검사 기준 이해 부족'],Machine:['사출 조건 변동(압력·속도·온도)','금형 이상(마모·게이트·벤트)','취출 로봇·지그 이상'],Material:['건조 불량(수분)','재생재 혼입 비율','원재료 Lot 편차·이물'],
+ Method:['표준 조건 미설정·변경관리 누락','포장·적재 방법 부적합','초·중·종물 검사 누락'],Measurement:['게이지·지그 불량','한도견본 부재·불명확','측정 방법 불일치'],Environment:['온습도 변동','분진·이물 환경','조도 부족']};
+const OUT=['검사 기준·한도견본 미흡','검사 누락·샘플링 부적정','검사구·게이지 문제','검사자 교육·숙련도','공정 내 검출 장치 부재(Poka-yoke)'];
+const m4L=k=>{const m=M4.find(x=>x[0]===k);return m?`${m[0]} · ${m[1]} / ${m[2]}`:k};
+let cur=null,dirty=false,saveT=0;const nid=()=>Math.random().toString(36).slice(2,9);
+function treeTitle(d){return d?`${d.product} ${d.defectType} ${fmt(d.ngQty)}EA (${SN[d.stage]})`:'새 문제 정의'}
+function treePick(id){if(cur&&cur.id===id)return;flush();const t=S.t.find(x=>x.id===id),d=dById(id);
+ cur=t?{id,defectId:t.defectId||'',title:t.title,nodes:JSON.parse(JSON.stringify(t.nodes||[]))}:{id,defectId:d?d.id:'',title:treeTitle(d),nodes:[{id:'root',p:'',t:d?treeTitle(d)+(d.desc?' — '+d.desc:''):'문제를 정의하세요 / Defina el problema',v:''}]};dirty=false}
+function flush(){if(dirty&&cur){clearTimeout(saveT);saveNow()}}
+function saveNow(){if(!cur||!db)return;const c=cur;dirty=false;$('#tSave').textContent='저장 중… · Guardando…';
+ upd('trees',c.id,{id:c.id,defectId:c.defectId,title:c.title,nodes:c.nodes,sample:!!(S.t.find(x=>x.id===c.id)||{}).sample},true).then(o=>$('#tSave').textContent=o?'자동 저장됨 · Guardado':'')}
+function save(){if(!allowed())return;dirty=true;$('#tSave').textContent='변경됨 · Cambios sin guardar';clearTimeout(saveT);saveT=setTimeout(saveNow,800)}
+function depth(n){let k=0,x=n;while(x&&x.p){x=cur.nodes.find(y=>y.id===x.p);k++}return k}
+function topCat(n){let x=n;while(x&&x.p&&x.p!=='root'){x=cur.nodes.find(y=>y.id===x.p)}return x&&x.c}
+function nodeH(n){const kids=cur.nodes.filter(k=>k.p===n.id),dp=depth(n);const v=n.v||'';
+ return `<li><div class="nd ${n.id==='root'?'root':''} v-${v||'n'}" data-n="${h(n.id)}"><div class="nh"><span>${n.id==='root'?'문제 · Problema':`L${dp}${dp===1&&n.c?' · '+h(n.c):''}`}</span>
+  ${kids.length?`<button type="button" class="ib" data-act="col" title="접기/펼치기 · Contraer">${n.x?'▸ '+kids.length:'▾'}</button>`:''}${n.id!=='root'?'<button type="button" class="ib" data-act="del" aria-label="삭제 / Borrar">×</button>':''}</div>
+  ${dp===1?`<select data-k="c"><option value="">4M 분류 / Categoría</option>${opt(M4.map(([k])=>[k,m4L(k)]).concat([['발생','발생 원인 / Ocurrencia'],['유출','유출 원인 / Fuga']]),n.c)}</select>`:''}
+  <textarea data-k="t" rows="2">${h(n.t)}</textarea>
+  ${n.id!=='root'?`<div class="vb">${[['','미검증','Sin ver.','n'],['x','배제','Descart.','x'],['s','의심','Sospecha','s'],['r','근본','Raíz','r']].map(([k,l,e,c])=>`<button type="button" class="b-${c}${v===k?' on':''}" data-v="${k}">${l}<br>${e}</button>`).join('')}</div><input data-k="e" value="${h(n.e)}" placeholder="검증 근거 / Evidencia">`:''}
+  <button type="button" class="addk" data-act="add">+ 하위 원인 · Subcausa</button></div>${kids.length&&!n.x?`<ul>${kids.map(nodeH).join('')}</ul>`:''}</li>`}
+function rTree(){if(!ok.d||!ok.t){$('#ltw').innerHTML=`<p class="notice">${B('불러오는 중…','Cargando…')}</p>`;return}const opts=[...S.d].sort((a,b)=>b.date.localeCompare(a.date)).map(d=>[d.id,`${d.no} · ${d.product} · ${tyT(d.defectType)}${S.t.some(t=>t.id===d.id)?' ●':''}`]);
+ const free=S.t.filter(t=>t.id.startsWith('free-')).map(t=>[t.id,'독립 분석 / Libre · '+t.title]);if(cur&&cur.id.startsWith('free-')&&!free.some(f=>f[0]===cur.id))free.unshift([cur.id,'독립 분석 / Libre · '+cur.title]);
+ if(!cur){const first=(location.hash.startsWith('#tree-')?location.hash.slice(6):'')||(opts[0]||free[0]||[])[0];if(first)treePick(first)}
+ $('#tSel').innerHTML=(opts.length?`<optgroup label="불량 건 / Defectos">${opt(opts,cur?.id)}</optgroup>`:'')+(free.length?`<optgroup label="독립 분석 / Análisis libre">${opt(free,cur?.id)}</optgroup>`:'');
+ if(!cur){$('#ltw').innerHTML=`<p class="notice">${B('분석할 불량을 등록하거나 독립 분석을 시작하세요.','Registre un defecto o inicie un análisis libre.')}</p>`;$('#tRes').innerHTML='';return}
+ const root=cur.nodes.find(n=>n.id==='root')||cur.nodes[0];$('#ltw').innerHTML=root?`<ul class="lt root">${nodeH(root)}</ul>`:'';
+ const R=cur.nodes.filter(n=>n.v==='r'),Sx=cur.nodes.filter(n=>n.v==='s');
+ $('#tRes').innerHTML=[...R.map(n=>`<div><b>근본원인 · Causa raíz</b> ${h(n.t)}<small>${h(topCat(n)||'')} ${n.e?'· '+h(n.e):''}</small></div>`),...Sx.map(n=>`<div class="s"><b>의심 · Sospecha</b> ${h(n.t)}<small>${n.e?h(n.e):'검증 필요 · Falta verificar'}</small></div>`)].join('')||`<p class="mu" style="margin:0;font-size:14px">${B('아직 판정된 원인이 없습니다. 각 가설을 데이터로 배제·의심·근본으로 표시하세요.','Aún no hay veredictos. Marque cada hipótesis con datos: descartada, sospechosa o causa raíz.')}</p>`;
+ $('#tPush').disabled=!R.length||!cur.defectId||!allowed();$('#tSel').value=cur.id}
+function remoteTree(){if(!cur||dirty||busy($('#ltw')))return false;const t=S.t.find(x=>x.id===cur.id);if(t&&JSON.stringify(t.nodes)!==JSON.stringify(cur.nodes)){cur.nodes=JSON.parse(JSON.stringify(t.nodes||[]));cur.title=t.title}return true}
+$('#tSel').onchange=e=>{location.hash='#tree-'+e.target.value};
+$('#manBtn').onclick=()=>$('#man').classList.add('on');$('#manX').onclick=()=>{$('#man').classList.remove('on');if(location.hash==='#manual')location.hash='#tree'};
+$('#man').addEventListener('click',e=>{if(e.target.id==='man')$('#man').classList.remove('on')});
+$('#tNew').onclick=()=>{if(!guard())return;flush();const id='free-'+nid();cur={id,defectId:'',title:'독립 분석 '+today(),nodes:[{id:'root',p:'',t:'문제를 정의하세요 (무엇이, 어디서, 얼마나) / Defina el problema',v:''}]};save();location.hash='#tree-'+id};
+$('#tApply').onclick=async()=>{if(!cur||!guard())return;if(cur.nodes.length>1&&!await ask(T('현재 트리를 템플릿으로 바꿉니다. 기존 노드는 사라집니다.','Se reemplazará el árbol actual por la plantilla.')))return;
+ const root=cur.nodes.find(n=>n.id==='root')||{id:'root',p:'',t:cur.title};const N=[root];const tp=$('#tTpl').value,d=dById(cur.defectId);
+ const add=(p,t,c)=>{const n={id:nid(),p,t,v:'',c:c||''};N.push(n);return n.id};const g4=()=>M4.forEach(([k,ko,es])=>{const id=add('root',`${k}: ${ko} / ${es}`,k);GEN[k].forEach(x=>add(id,x))});
+ if(tp==='4m')g4();
+ else if(tp==='oo'){const a=add('root','발생 원인 — 왜 만들어졌나 / Ocurrencia — ¿por qué se generó?','발생');['Man','Machine','Material','Method'].forEach(k=>{const id=add(a,m4L(k));GEN[k].slice(0,2).forEach(x=>add(id,x))});const b=add('root','유출 원인 — 왜 못 걸렀나 / Fuga — ¿por qué no se detectó?','유출');OUT.forEach(x=>add(b,x))}
+ else{const ty=(d&&d.defectType)||'';const key=Object.keys(TPL).find(k=>ty.includes(k)||(k==='미성형'&&/short/i.test(ty))||(k==='버'&&/flash|burr|rebaba/i.test(ty))||(k==='수축'&&/sink|rechupe/i.test(ty))||(k==='변형'&&/warp/i.test(ty))||(k==='은줄'&&/silver/i.test(ty))||(k==='포장'&&/혼입/.test(ty)));
+  if(!key){toast(T('맞는 사출 템플릿이 없어 4M+1E로 시작합니다','Sin plantilla para ese tipo; se usa 4M+1E'));g4()}
+  else{const g={};TPL[key].forEach(([c,t])=>{g[c]=g[c]||add('root',m4L(c),c);add(g[c],t)});const b=add('root','유출 원인 / Fuga','유출');OUT.slice(0,3).forEach(x=>add(b,x))}}
+ cur.nodes=N;save();rTree()};
+$('#ltw').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k||!cur||!allowed())return;const n=cur.nodes.find(x=>x.id===t.closest('[data-n]').dataset.n);if(!n)return;n[k]=t.value;if(n.id==='root'&&k==='t'&&!cur.defectId)cur.title=t.value.slice(0,60);save();if(k==='c')rTree()});
+$('#ltw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!cur)return;const n=cur.nodes.find(x=>x.id===b.closest('[data-n]').dataset.n);if(!n)return;
+ if(b.dataset.act==='col'){n.x=!n.x;rTree();return}if(!guard())return;
+ if(b.dataset.v!=null){n.v=b.dataset.v}else if(b.dataset.act==='add'){n.x=false;const c={id:nid(),p:n.id,t:'',v:''};cur.nodes.push(c);save();rTree();const ta=$(`#ltw [data-n="${c.id}"] textarea`);ta&&ta.focus();return}
+ else if(b.dataset.act==='del'){const rm=new Set([n.id]);let g=true;while(g){g=false;cur.nodes.forEach(x=>{if(rm.has(x.p)&&!rm.has(x.id)){rm.add(x.id);g=true}})}cur.nodes=cur.nodes.filter(x=>!rm.has(x.id))}
+ save();rTree()});
+$('#tCopy').onclick=()=>{if(!cur)return;const V={x:'[배제/Descartado]',s:'[의심/Sospecha]',r:'[근본원인/Causa raíz]'};const out=[];const w=(n,dp)=>{out.push('  '.repeat(dp)+(dp?'- ':'')+n.t+(n.v?' '+V[n.v]:'')+(n.e?` (근거/Evidencia: ${n.e})`:''));cur.nodes.filter(k=>k.p===n.id).forEach(k=>w(k,dp+1))};
+ const r=cur.nodes.find(n=>n.id==='root');if(r)w(r,0);navigator.clipboard.writeText(out.join('\n')).then(()=>toast(T('아웃라인을 복사했습니다','Texto copiado')),()=>toast(T('복사하지 못했습니다','No se pudo copiar')))};
+$('#tPush').onclick=async()=>{const d=dById(cur&&cur.defectId);if(!d||!guard())return;const R=cur.nodes.filter(n=>n.v==='r');if(!R.length)return;
+ const path=n=>{const p=[];let x=n;while(x&&x.id!=='root'){p.unshift(x.t);x=cur.nodes.find(y=>y.id===x.p)}return p};const chain=path(R[0]).filter(Boolean).slice(-5);while(chain.length<5)chain.push('');
+ const cat=topCat(R[0]);const data={rootCause:R.map(n=>n.t+(n.e?` (근거: ${n.e})`:'')).join(' / '),why:chain};if(M4.some(m=>m[0]===cat))data.rootCat=cat;
+ if(d.status==='open'){data.status='analysis';data.history=[...(d.history||[]),{s:'analysis',at:Date.now(),by:myUid}]}
+ if(d.rootCause&&d.rootCause!==data.rootCause&&!await ask(T('불량 상세의 기존 근본원인과 5-Why를 덮어씁니다.','Se sobrescribirán la causa raíz y los 5 porqués del defecto.')))return;
+ if(await upd('defects',d.id,data))toast(`${d.no} — ${T('근본원인 반영','Causa raíz enviada')}`)};
+
+/* ---------- inspections ---------- */
+function upsertInsp(o){const ex=S.i.find(i=>i.date===o.date&&i.stage===o.stage&&i.product===o.product);
+ return ex?upd('inspections',ex.id,{qty:o.qty}):db.collection('inspections').doc().set({...o,by:myUid,createdAt:Date.now(),updatedAt:Date.now()}).then(()=>true)}
+$('#inForm').addEventListener('submit',async e=>{e.preventDefault();if(!guard())return;const o=Object.fromEntries(new FormData(e.target));try{if(await upsertInsp({date:o.date,stage:o.stage,product:o.product.trim(),qty:num(o.qty)})){e.target.qty.value='';toast(T('저장했습니다','Guardado'))}}catch(x){toast(errMsg(x))}});
+$('#inBulk').addEventListener('submit',async e=>{e.preventDefault();if(!guard())return;const rows=$('#inTxt').value.split(/\n/).map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(r=>r.length>=4&&/^\d{4}-\d{2}-\d{2}$/.test(r[0]));
+ const bad=rows.filter(r=>!SN[r[1].toUpperCase()]);if(!rows.length||bad.length){toast(bad.length?T(`단계 값 오류 ${bad.length}행`,`Etapa inválida en ${bad.length} filas`):T('입력 형식을 확인하세요','Revise el formato'));return}
+ let n=0;try{for(const r of rows){await upsertInsp({date:r[0],stage:r[1].toUpperCase(),product:r[2],qty:num(r[3].replace(/[^\d.]/g,''))});n++}$('#inTxt').value='';toast(T(`${n}행 저장`,`${n} filas guardadas`))}catch(x){toast(`${n} → `+errMsg(x))}});
+function rIn(){const m=$('#inMon').value;const L=S.i.filter(i=>!m||i.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)||a.stage.localeCompare(b.stage));
+ $('#inTbl tbody').innerHTML=L.map(i=>`<tr><td>${h(i.date)}</td><td><span class="sb" style="--c:${stc(i.stage)}">${SN[i.stage]||h(i.stage)}</span></td><td>${h(i.product)}</td><td class="num">${fmt(i.qty)}</td><td><button class="ib" data-idel="${h(i.id)}" aria-label="삭제 / Borrar">×</button></td></tr>`).join('')||`<tr><td colspan="5" class="mu" style="padding:16px">${B('이 달의 입력이 없습니다.','Sin registros este mes.')}</td></tr>`}
+$('#inMon').onchange=rIn;$('#inTbl').onclick=async e=>{const id=e.target.dataset.idel;if(id&&guard()&&await ask(T('이 검사실적을 삭제할까요?','¿Borrar este registro?')))db.collection('inspections').doc(id).delete().catch(x=>toast(errMsg(x)))};
+
+/* ---------- master & users ---------- */
+function rMaster(){const q=$('#mQ').value.trim().toLowerCase();const L=S.m.filter(m=>!q||[m.pn,m.name,m.customer,m.line,m.supplier].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(a.pn).localeCompare(String(b.pn)));
+ const ro=isAdm?'':' readonly';
+ $('#mTbl tbody').innerHTML=L.map(m=>`<tr data-mid="${h(m.id)}">${['pn','name','customer','line','supplier'].map(f=>`<td><input data-m="${f}" value="${h(m[f])}"${ro}></td>`).join('')}<td>${isAdm?`<button class="ib" data-mdel="${h(m.id)}" aria-label="삭제 / Borrar">×</button>`:''}</td></tr>`).join('')||`<tr><td colspan="6" class="mu" style="padding:16px">${B('등록된 품번이 없습니다. 위에서 추가하거나 엑셀에서 붙여넣으세요.','No hay partes. Agregue arriba o pegue desde Excel.')}</td></tr>`;
+ $('#mCnt').textContent=`${S.m.length} 품번 · partes`;$('#mAdd').hidden=!isAdm;
+ /* devices */
+ $('#uCard').hidden=!isAdm;
+ const stB=v=>v==='approved'?`<span style="color:var(--ok);font-weight:700">${BI('승인','Activo')}</span>`:v==='pending'?`<span style="color:var(--acc);font-weight:700">${BI('대기','Pendiente')}</span>`:BI('중지','Inactivo');
+ const lst=[...S.dv].sort((a,b)=>((a.status==='pending'?0:1)-(b.status==='pending'?0:1))||String(a.name).localeCompare(String(b.name)));
+ if(isAdm&&!busy($('#uTbl')))$('#uTbl tbody').innerHTML=lst.map(v=>`<tr data-dv="${h(v.id)}"><td><input data-dn value="${h(v.name)}"></td><td><select data-dd>${opt([['','—'],...DEPT.map(([k,e])=>[k,T(k,e)])],v.dept||'')}</select></td><td>${stB(v.status)}</td><td>${v.role==='admin'?BI('관리자','Admin'):BI('사용자','Usuario')}</td><td class="mu" style="font-size:13px">${v.lastSeen?new Date(Number(v.lastSeen)).toLocaleString('ko-KR'):''}</td>
+  <td style="white-space:nowrap">${v.status!=='approved'?`<button class="btn sm pri" data-dvs="approved">승인 · Autorizar</button> `:''}${v.status!=='disabled'?`<button class="btn sm" data-dvs="disabled">중지 · Desactivar</button> `:''}${v.id!==myUid?`<button class="btn sm" data-dvrole>${v.role==='admin'?'사용자로 · A usuario':'관리자로 · A admin'}</button> <button class="ib" data-dvdel aria-label="삭제 / Borrar">×</button>`:''}</td></tr>`).join('')||`<tr><td colspan="6" class="mu" style="padding:16px">${B('등록된 기기가 없습니다.','No hay dispositivos.')}</td></tr>`;
+ $('#cfgName').value=me?.name||(DEMO()?'데모 · Demo':'');$('#cfgSt').value=DEMO()?'데모 모드 / Modo demo':!CFG.token?'미등록 / Sin registro':me?({approved:'승인 / Activo',pending:'대기 / Pendiente',disabled:'중지 / Inactivo'}[me.status]||me.status)+(isAdm?' · 관리자 / Admin':''):'';
+ if(document.activeElement!==$('#cfgApi'))$('#cfgApi').value=CFG.api||''}
+$('#mQ').addEventListener('input',rMaster);
+async function upsertM(o){const ex=mOf(o.pn);if(ex)return upd('master',ex.id,o);if(!guard())return false;await db.collection('master').doc().set({...o,createdAt:Date.now(),updatedAt:Date.now()});return true}
+$('#mAdd').addEventListener('submit',async e=>{e.preventDefault();if(!isAdm)return;const o=Object.fromEntries(new FormData(e.target));Object.keys(o).forEach(k=>o[k]=o[k].trim());try{if(await upsertM(o)){e.target.reset();toast(T('품번 저장','Parte guardada'))}}catch(x){toast(errMsg(x))}});
+$('#mBulk').onclick=async()=>{if(!isAdm)return;const rows=$('#mTxt').value.split(/\n/).map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(r=>r[0]&&r[1]&&!/^품번|^parte/i.test(r[0]));if(!rows.length){toast(T('입력 형식을 확인하세요','Revise el formato'));return}
+ let n=0;try{for(const r of rows){await upsertM({pn:r[0],name:r[1],customer:r[2]||'',line:r[3]||'',supplier:r[4]||''});n++}$('#mTxt').value='';toast(T(`${n}개 품번 저장`,`${n} partes guardadas`))}catch(x){toast(`${n} → `+errMsg(x))}};
+$('#mTbl').addEventListener('change',e=>{const t=e.target;if(!t.dataset.m||!isAdm)return;upd('master',t.closest('[data-mid]').dataset.mid,{[t.dataset.m]:t.value.trim()})});
+$('#mTbl').addEventListener('click',async e=>{const id=e.target.dataset.mdel;if(id&&isAdm&&await ask(T('이 품번을 삭제할까요?','¿Borrar esta parte?')))db.collection('master').doc(id).delete().catch(x=>toast(errMsg(x)))});
+$('#uTbl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!isAdm)return;const id=b.closest('[data-dv]').dataset.dv,v=S.dv.find(x=>x.id===id);if(!v)return;let p=null;
+ if(b.dataset.dvs)p={status:b.dataset.dvs};else if(b.hasAttribute('data-dvrole'))p={role:v.role==='admin'?'user':'admin'};else if(b.hasAttribute('data-dvdel')){if(!await ask(T(`'${v.name}' 기기를 삭제합니다. 다시 쓰려면 새로 등록해야 합니다.`,'Se eliminará el dispositivo; deberá registrarse de nuevo.')))return;p={remove:true}}
+ if(!p)return;try{await api('device',{id,...p});await refresh();toast(T('변경했습니다','Actualizado'))}catch(x){toast(errMsg(x))}});
+$('#uTbl').addEventListener('change',async e=>{const t=e.target,id=t.closest('[data-dv]')?.dataset.dv;if(!id||!isAdm)return;const p=t.hasAttribute('data-dn')?{name:t.value.trim()}:{dept:t.value};try{await api('device',{id,...p});refresh()}catch(x){toast(errMsg(x))}});
+$('#uRef').onclick=()=>refresh();
+$('#cfgSave').onclick=()=>{const u=$('#cfgApi').value.trim();if(u&&!/^https:\/\/[^\s/]+/.test(u)){toast(T('https:// 로 시작하는 서버 주소를 넣으세요','Use una URL que empiece con https://'));return}
+ CFG.api=u;saveCfg();me=null;isAdm=false;S.d=[];S.a=[];S.i=[];S.t=[];S.m=[];S.dv=[];toast(T('서버 주소를 저장했습니다','URL guardada'));since=0;refresh(true)};
+$('#cfgReset').onclick=async()=>{if(!await ask(T('이 기기의 등록 정보를 지웁니다. 다시 접속키로 등록해야 합니다.','Se borrará el registro de este dispositivo; deberá registrarse otra vez.')))return;CFG.token='';saveCfg();me=null;isAdm=false;myUid='';S.d=[];S.a=[];S.i=[];S.t=[];S.m=[];S.dv=[];render()};
+$('#pinForm').addEventListener('submit',async e=>{e.preventDefault();if(!CFG.token&&!DEMO()){toast(T('먼저 기기를 등록하세요','Primero registre el dispositivo'));return}
+ try{const j=await api('adminLogin',{pin:e.target.pin.value});me=j.me;isAdm=me.role==='admin';e.target.reset();toast(T('관리자 기기로 전환했습니다','Dispositivo en modo administrador'));since=0;refresh(true)}catch(x){toast(x.code==='bad_pin'?T('PIN이 틀렸습니다','PIN incorrecto'):errMsg(x))}});
+
+/* ---------- raw data ---------- */
+function dSel(){const a=$('#dFrom').value||'0000',b=$('#dTo').value||'9999',s=$('#dStg').value;const D=S.d.filter(d=>d.date>=a&&d.date<=b&&(!s||d.stage===s));const ids=new Set(D.map(d=>d.id));
+ return{D,A:S.a.filter(x=>ids.has(x.defectId)),I:S.i.filter(i=>i.date>=a&&i.date<=b&&(!s||i.stage===s)),T:S.t.filter(t=>ids.has(t.defectId)||(t.id.startsWith('free-')&&!s))}}
+const COLD=[['no','불량No / No. defecto'],['stage','단계 / Etapa'],['date','발생일 / Fecha'],['product','품번 / No. parte'],['partName','품명 / Descripción'],['customer','고객사 / Cliente'],['line','라인 / Línea'],['supplier','협력사 / Proveedor'],['lot','Lot / Lote'],['defectType','불량유형 / Tipo'],['typeEs','유형(ES) / Tipo (ES)'],['severity','심각도 / Severidad'],['ngQty','불량수량 / Piezas NG'],['inspQty','검사수량 / Cant. insp.'],['reporter','등록자(기기) / Registrado por'],['desc','현상 / Descripción del defecto'],['status','상태 / Estatus'],['engineer','엔지니어 / Ingeniero'],['rootCat','4M'],['rootCause','근본원인 / Causa raíz'],['occCause','발생원인 / Causa de ocurrencia'],['outCause','유출원인 / Causa de fuga'],['why1','Why1'],['why2','Why2'],['why3','Why3'],['why4','Why4'],['why5','Why5'],['containment','긴급조치 / Contención'],['verify','효과검증 / Verificación'],['verifyDate','검증일 / Fecha verif.'],['recur','재발 / Reincidencia'],['closedAt','종결일 / Fecha cierre'],['leadDays','리드타임(일) / Días a cierre'],['actions','대책수 / Acciones'],['actionsDone','대책완료 / Terminadas'],['photos','사진수 / Fotos'],['photoLinks','사진ID / ID de fotos']];
+const COLA=[['defNo','불량No / No. defecto'],['stage','단계 / Etapa'],['product','품번 / No. parte'],['defectType','불량유형 / Tipo'],['kind','구분 / Tipo de acción'],['dept','부서 / Depto.'],['owner','담당 / Responsable'],['task','대책내용 / Acción'],['due','기한 / Compromiso'],['status','상태 / Estatus'],['overdue','기한초과 / Vencida'],['doneAt','완료일 / Fecha término'],['result','실행결과 / Resultado']];
+const COLI=[['date','날짜 / Fecha'],['stage','단계 / Etapa'],['product','품번 / No. parte'],['qty','검사수량 / Cantidad']];
+const COLM=[['pn','품번 / No. parte'],['name','품명 / Descripción'],['customer','고객사 / Cliente'],['line','라인 / Línea'],['supplier','협력사 / Proveedor']];
+function rowsD(D){return D.map(d=>{const a=actsOf(d.id);const w=d.why||[];return{...d,typeEs:tyEs(d.defectType),stage:SN[d.stage]||d.stage,status:stT(d.status),recur:{no:'재발없음 / Sin reincidencia',yes:'재발 / Reincidió'}[d.recur]||'',why1:w[0],why2:w[1],why3:w[2],why4:w[3],why5:w[4],
+ leadDays:d.closedAt?days(d.date,d.closedAt):'',actions:a.length,actionsDone:a.filter(x=>x.status==='done').length,photos:(d.photos||[]).length,photoLinks:(d.photos||[]).map(p=>p.id).join(' ')}})}
+function rowsA(A){return A.map(a=>{const d=dById(a.defectId)||{};return{...a,defNo:d.no||a.defNo,stage:SN[d.stage]||'',product:d.product,defectType:tyT(d.defectType),kind:a.kind==='long'?'장기 / Largo':'단기 / Corto',dept:dT(a.dept),status:Object.fromEntries(ACS)[a.status]||a.status,overdue:overdue(a)?'Y':''}})}
+function rowsT(T2){const out=[];T2.forEach(t=>{const d=dById(t.defectId);const N=t.nodes||[];const path=n=>{const p=[];let x=n;while(x&&x.id!=='root'){p.unshift(x.t);x=N.find(y=>y.id===x.p)}return p.join(' > ')};
+ N.filter(n=>n.id!=='root').forEach(n=>out.push({no:d?d.no:t.title,path:path(n),cause:n.t,verdict:{x:'배제 / Descartado',s:'의심 / Sospecha',r:'근본원인 / Causa raíz'}[n.v]||'미검증 / Sin verificar',evidence:n.e||''}))});return out}
+function rData(){const{D,A,I,T:TT}=dSel();$('#dCnt').innerHTML=[[B('불량','Defectos'),D.length],[B('대책','Acciones'),A.length],[B('검사실적','Inspección'),I.length],[B('Logic Tree','Árboles'),TT.length],[B('품번 Master','Maestro'),S.m.length]].map(([l,v])=>`<div class="kpi"><small>${l}</small><b>${fmt(v)}</b></div>`).join('');
+ const R=rowsD(D).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15),C=COLD.slice(0,17);
+ $('#dPrev').innerHTML=`<table class="t stack"><thead><tr>${C.map(c=>{const[k,e]=c[1].split(' / ');return `<th>${e?B(h(k),h(e)):h(k)}</th>`}).join('')}</tr></thead><tbody>${R.map(r=>`<tr>${C.map(c=>`<td>${h(r[c[0]])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+ const hasS=[...S.d,...S.a,...S.i,...S.t].some(x=>x.sample);$('#dOwner').hidden=!(hasS&&isAdm)}
+['#dFrom','#dTo','#dStg'].forEach(q=>$(q).addEventListener('change',rData));
+const csv=(cols,rows)=>'﻿'+[cols.map(c=>c[1]),...rows.map(r=>cols.map(c=>r[c[0]]??''))].map(r=>r.map(v=>{v=String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+const stamp=()=>today().replace(/-/g,'');
+async function save2(filename,data){try{const b=data instanceof Blob?data:new Blob([data],{type:filename.endsWith('.csv')?'text/csv;charset=utf-8':'application/octet-stream'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);$('#dMsg').textContent=filename}catch(e){$('#dMsg').textContent=T('다운로드하지 못했습니다','No se pudo descargar')}}
+$('#dC1').onclick=()=>save2(`불량목록_Defectos_${stamp()}.csv`,csv(COLD,rowsD(dSel().D)));
+$('#dC2').onclick=()=>save2(`대책FUP_Acciones_${stamp()}.csv`,csv(COLA,rowsA(dSel().A)));
+$('#dC3').onclick=()=>save2(`검사실적_Inspeccion_${stamp()}.csv`,csv(COLI,dSel().I.map(i=>({...i,stage:SN[i.stage]||i.stage}))));
+function loadX(){return window.XLSX?Promise.resolve():new Promise((r,j)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=r;s.onerror=j;document.head.appendChild(s)})}
+$('#dX').onclick=async()=>{$('#dMsg').textContent=T('엑셀 생성 중…','Generando Excel…');try{await loadX()}catch(e){$('#dMsg').textContent=T('엑셀 라이브러리를 불러오지 못했습니다. CSV를 사용하세요','No se cargó la librería de Excel; use CSV');return}
+ const{D,A,I,T:TT}=dSel();const sh=(cols,rows)=>{const ws=XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...rows.map(r=>cols.map(c=>r[c[0]]??''))]);ws['!cols']=cols.map(c=>({wch:Math.max(10,Math.min(40,c[1].length*1.4))}));ws['!autofilter']={ref:ws['!ref']};return ws};
+ const sum=[];STG.forEach(s=>{const ds=D.filter(d=>d.stage===s.k),rt=rate(ds,I.filter(i=>i.stage===s.k),s.k);sum.push({stage:`${s.n} ${s.f} / ${s.e}`,cnt:ds.length,ng:rt.ng,ins:rt.ins,rate:rt.v==null?'':s.k==='CUS'?Math.round(rt.v):+rt.v.toFixed(2),unit:s.k==='CUS'?'PPM':'%',basis:rt.lot?'Lot 수량 / Cant. de lote':'검사실적 / Inspección',open:ds.filter(d=>d.status!=='closed').length})});
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sh([['stage','단계 / Etapa'],['cnt','건수 / Casos'],['ng','NG수량 / Piezas NG'],['ins','검사수량 / Inspeccionado'],['rate','불량률 / Tasa'],['unit','단위 / Unidad'],['basis','분모 기준 / Base'],['open','미결 / Abiertos']],sum),'요약 Resumen');
+ XLSX.utils.book_append_sheet(wb,sh(COLD,rowsD(D)),'불량 Defectos');XLSX.utils.book_append_sheet(wb,sh(COLA,rowsA(A)),'대책 Acciones');XLSX.utils.book_append_sheet(wb,sh(COLI,I.map(i=>({...i,stage:SN[i.stage]||i.stage}))),'검사 Inspeccion');
+ XLSX.utils.book_append_sheet(wb,sh([['no','불량No / No. defecto'],['path','경로 / Ruta'],['cause','원인 / Causa'],['verdict','판정 / Veredicto'],['evidence','근거 / Evidencia']],rowsT(TT)),'LogicTree');
+ XLSX.utils.book_append_sheet(wb,sh(COLM,S.m),'Master Maestro');
+ save2(`품질불량_RawData_${stamp()}.xlsx`,new Uint8Array(XLSX.write(wb,{type:'array',bookType:'xlsx'})))};
+$('#dDelS').onclick=async()=>{const all=[['defects',S.d],['actions',S.a],['inspections',S.i],['trees',S.t],['master',S.m]].flatMap(([c,L])=>L.filter(x=>x.sample).map(x=>[c,x.id]));if(!all.length||!await ask(T(`샘플 데이터 ${all.length}건을 삭제합니다.`,`Se borrarán ${all.length} registros de ejemplo.`)))return;
+ let n=0;$('#dMsg').textContent='…';try{for(const[c,id]of all){await db.collection(c).doc(id).delete();n++;if(n%10===0)$('#dMsg').textContent=`${n}/${all.length}`}$('#dMsg').textContent=T(`샘플 ${n}건 삭제 완료`,`${n} registros borrados`)}catch(e){$('#dMsg').textContent=`${n} → `+errMsg(e)}};
+
+/* ---------- data wiring (server polling) ---------- */
+let loading=false;
+let since=0;const KS=[['defects','d'],['actions','a'],['inspections','i'],['trees','t'],['master','m']];
+async function refresh(full){if(loading)return;if(!DEMO()&&!CFG.token){userReady=true;render();return}loading=true;
+ try{const j=await api('load',{since:full?0:since});netErr='';me=j.me;myUid=me.id;isAdm=me.role==='admin';
+  if(!j.defects){S.d=[];S.a=[];S.i=[];S.t=[];S.m=[];S.dv=[];since=0}
+  else if(j.full||!since){KS.forEach(([c,k])=>S[k]=norm(j[c]));S.dv=j.devices||[];since=j.now||0}
+  else{KS.forEach(([c,k])=>norm(j[c]).forEach(o=>{const i=S[k].findIndex(x=>x.id===o.id);if(i>=0)S[k][i]=o;else S[k].push(o)}));
+   (j.deleted||[]).forEach(x=>{const k=COLK[x.c];if(k)S[k]=S[k].filter(o=>o.id!==x.id)});S.dv=j.devices||S.dv;since=j.now||since}
+  Object.assign(ok,{d:1,a:1,i:1,t:1,m:1});const tm=new Date().toTimeString().slice(0,5);
+  $('#conn').innerHTML=B(`${DEMO()?'데모':'동기화'} ${tm} · 불량 ${S.d.length}건`,`${DEMO()?'Demo':'Sincronizado'} ${tm} · ${S.d.length} defectos`)}
+ catch(e){netErr=e.message||'error';if(e.code==='no_token'){CFG.token='';saveCfg();me=null}$('#conn').innerHTML=B('서버 연결 실패','Sin conexión al servidor')}
+ finally{loading=false;userReady=true}
+ if(view==='tree'&&!remoteTree()){lists();gate();return}render()}
+function norm(L){return(L||[]).map(o=>{o={...o};['date','stage','product','defectType','status','pn','id'].forEach(f=>{if(o[f]!=null&&typeof o[f]!=='string')o[f]=String(o[f])});if(typeof o.date!=='string')o.date='';if(typeof o.stage!=='string')o.stage='';return o})}
+
+/* ---------- demo mode (no server) ---------- */
+const DEMO_ME={id:'dv-demo',name:'데모 기기 · Demo',dept:'품질',status:'approved',role:'admin'};const DPH={};let seeded=false;
+function demoSeed(){if(seeded)return;seeded=true;const P=[['DT-4410','Door Trim LH','OEM-A','#7 850T'],['CL-2205','Console Lid','OEM-A','#5 450T'],['AV-1180','Air Vent Bezel','OEM-B','#3 280T'],['GB-3307','Glove Box Housing','OEM-A','#9 650T']];
+ S.m=P.map((p,i)=>({id:'dm'+i,pn:p[0],name:p[1],customer:p[2],line:p[3],sample:true}));
+ const TY=['수축(Sink mark)','버(Flash)','이물/흑점','미성형(Short shot)','찍힘/스크래치','은줄(Silver streak)'],ST=['IQC','LQC','OQC','CUS'],SS=['open','analysis','cm','fup','verify','closed'];
+ const now=new Date();const dd=k=>{const d=new Date(now);d.setDate(d.getDate()-k);return ymd(d)};
+ for(let k=0;k<26;k++){const p=P[(k*3)%4],st=ST[k%7===0?3:k%5===0?0:k%3===0?2:1],n=st==='CUS'?5+k:60+((k*37)%400),date=dd(3+k*4);
+  S.d.push({id:'dd'+k,no:`${st}-${date.slice(2,4)}${date.slice(5,7)}-D${String(k).padStart(3,'0')}`,stage:st,date,product:p[0],partName:p[1],customer:p[2],line:p[3],severity:k%9===0?'A':'B',defectType:TY[(k*5)%6],ngQty:n,inspQty:st==='CUS'?0:3500,
+   reporter:['Galaxy A54 - Luis H.','Moto G - María S.','iPhone - Jorge T.'][k%3],reporterId:'dv'+(k%3),desc:'데모 데이터 · Dato de ejemplo',status:k<6?SS[k%4]:'closed',closedAt:k<6?'':dd(k*4-3),rootCat:k<6&&k%2?'':['Machine','Method','Material','Man'][k%4],why:['','','','',''],photos:[],history:[{s:'open',at:Date.now()-k*4*864e5,by:'dv'+(k%3)}],createdAt:Date.now()-k*4*864e5,sample:true})}
+ S.d.slice(0,8).forEach((d,i)=>{S.a.push({id:'da'+i,defectId:d.id,defNo:d.no,kind:i%2?'long':'short',dept:['생산','물류','품질','금형'][i%4],task:'데모 대책 · Acción de ejemplo '+(i+1),owner:['Luis H.','Diana L.','Jorge T.','Roberto G.'][i%4],due:dd(i*3-8),status:i%3===0?'done':'open',result:'',sample:true})});
+ for(let m=0;m<4;m++){const d=new Date(now.getFullYear(),now.getMonth()-m,28);const date=ymd(d)>today()?today():ymd(d);P.forEach((p,i)=>ST.forEach((s,j)=>S.i.push({id:`di${m}${i}${j}`,date,stage:s,product:p[0],qty:[15000,38000,37000,36000][j]+i*2000,sample:true})))}
+ S.dv=[DEMO_ME,{id:'dv0',name:'Galaxy A54 - Luis H.',dept:'생산',status:'approved',role:'user'},{id:'dv1',name:'Moto G - María S.',dept:'품질',status:'approved',role:'user'},{id:'dv2',name:'iPhone - Jorge T.',dept:'품질',status:'pending',role:'user'}]}
+async function demoApi(action,p){await new Promise(r=>setTimeout(r,60));demoSeed();
+ if(action==='load')return{me:DEMO_ME,defects:S.d,actions:S.a,inspections:S.i,trees:S.t,master:S.m,devices:S.dv};
+ if(action==='put'){const L=S[COLK[p.c]],ex=L.find(x=>x.id===p.id);const row=p.replace&&p.c!=='defects'?{...p.data,id:p.id}:{...(ex||{}),...p.data,id:p.id};if(p.c==='defects'&&!ex){row.reporter=DEMO_ME.name;row.reporterId=DEMO_ME.id}return{row}}
+ if(action==='photo'){const id='ph'+newId();DPH[id]=p.dataUrl;return{id}}
+ if(action==='getPhoto'){if(!DPH[p.id])throw Object.assign(new Error('none'),{code:'server'});return{dataUrl:DPH[p.id]}}
+ if(action==='device'){const v=S.dv.find(x=>x.id===p.id);if(p.remove)S.dv=S.dv.filter(x=>x!==v);else if(v)Object.assign(v,p.status?{status:p.status}:{},p.role?{role:p.role}:{},p.name?{name:p.name}:{},p.dept!==undefined?{dept:p.dept}:{});return{}}
+ if(action==='register'||action==='adminLogin')return{token:'demo',me:DEMO_ME};return{}}
+
+route();
+refresh();
+setInterval(()=>{if(document.visibilityState==='visible'&&!DEMO()&&!dirty)refresh()},60000);
+setInterval(()=>{if(!DEMO())since=0},1800000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!DEMO())refresh()});
+window.addEventListener('beforeunload',flush);
+}
+</script>
+</body>
+</html>
