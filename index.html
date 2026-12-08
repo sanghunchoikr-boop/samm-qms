@@ -152,7 +152,7 @@ main{padding:20px max(4vw,14px) 60px;max-width:1320px;margin:0 auto}
 @media(max-width:760px){.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.form .s2,.form .s4{grid-column:1/-1}}
 .stgpick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .stgpick label{border:1px solid var(--ln);border-top:5px solid var(--c);border-radius:10px;padding:10px;cursor:pointer;font-weight:700;display:block;background:var(--pn)}
-.stgpick input{display:none}.stgpick label:has(input:checked){background:var(--soft);outline:2px solid var(--c)}
+.dtm{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6px}.stgpick input{display:none}.stgpick label:has(input:checked){background:var(--soft);outline:2px solid var(--c)}
 .stgpick small{display:block;font-weight:400;color:var(--mu);font-size:12px;line-height:1.3}
 @media(max-width:600px){.stgpick{grid-template-columns:1fr 1fr}}
 .hint{font-size:12px;font-weight:500;color:var(--ok)}.hint.no{color:var(--wa)}
@@ -175,7 +175,7 @@ main{padding:20px max(4vw,14px) 60px;max-width:1320px;margin:0 auto}
       <label>품명 · Descripción<input name="partName" list="dlPart"></label>
       <label>고객사 · Cliente<input name="customer" list="dlCust"></label>
       <label>라인/설비 · Línea/Máquina<input name="line" list="dlLine"></label>
-      <label class="req">발생일 · Fecha<input type="date" name="date" required></label>
+      <label class="req">발생 일시 · Fecha y hora<span class="dtm"><input type="date" name="date" required><input type="time" name="time" id="rTime" required></span><small class="mu" style="font-size:11.5px;font-weight:400">기본값: 등록 시각 (수정 가능) · Por defecto: hora de registro (editable)</small></label>
       <label>협력사(IQC) · Proveedor<input name="supplier" list="dlSup"></label>
       <label>Lot No. · Lote<input name="lot"></label>
       <label>심각도 · Severidad<select name="severity"><option value="B">B · 중결함 / Mayor</option><option value="A">A · 치명 / Crítico</option><option value="C">C · 경결함 / Menor</option></select></label>
@@ -209,7 +209,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px;background:var(--pn)}
     <label>상태 · Estatus<select id="lSt"><option value="">전체 / Todos</option><option value="_open">미결 전체 / Abiertos</option></select></label>
     <label>품번 · Parte<select id="lProd"><option value="">전체 / Todos</option></select></label>
   </div>
-  <div class="scroll"><table class="t stack" id="lTbl"><thead><tr><th>No.</th><th>단계<span class="es">Etapa</span></th><th>발생일<span class="es">Fecha</span></th><th>품번<span class="es">Parte</span></th><th>불량 유형<span class="es">Tipo</span></th><th class="num">NG</th><th>심각도<span class="es">Sev.</span></th><th>상태<span class="es">Estatus</span></th><th>대책<span class="es">Acciones</span></th><th class="num">경과<span class="es">Días</span></th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table class="t stack" id="lTbl"><thead><tr><th>No.</th><th>단계<span class="es">Etapa</span></th><th>발생 일시<span class="es">Fecha y hora</span></th><th>품번<span class="es">Parte</span></th><th>불량 유형<span class="es">Tipo</span></th><th class="num">NG</th><th>심각도<span class="es">Sev.</span></th><th>상태<span class="es">Estatus</span></th><th>대책<span class="es">Acciones</span></th><th class="num">경과<span class="es">Días</span></th></tr></thead><tbody></tbody></table></div>
   <p class="mu" id="lCnt" style="font-size:13px"></p>
 </section>
 
@@ -477,7 +477,7 @@ const phC={};function loadPhotos(root){root.querySelectorAll('img[data-ph]').for
  api('getPhoto',{id}).then(j=>{phC[id]=j.dataUrl;img.src=j.dataUrl}).catch(()=>{img.alt='사진 없음 / Sin foto'})})}
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const today=()=>ymd(new Date());
+const today=()=>ymd(new Date());const nowHM=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`};let tTouched=false;
 const pd=s=>{const[a,b,c]=String(s).split('-').map(Number);return new Date(a,(b||1)-1,c||1)};
 const days=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
 const fmt=n=>n==null||isNaN(n)?'–':Number(n).toLocaleString('ko-KR');
@@ -509,7 +509,7 @@ $('#rStg').innerHTML=STG.map((s,i)=>`<label style="--c:${stc(s.k)}"><input type=
 $('#inStg').innerHTML=STG.map(s=>`<option value="${s.k}">${s.n} ${T(s.f,s.e)}</option>`).join('');
 $('#lSt').insertAdjacentHTML('beforeend',opt(STA.map(x=>[x[0],T(x[1],x[2])])));
 $('#fuDept').insertAdjacentHTML('beforeend',opt(DEPT.map(([k,e])=>[k,T(k,e)])));
-$('#regForm').date.value=today();$('#inForm').date.value=today();$('#inMon').value=today().slice(0,7);
+$('#regForm').date.value=today();$('#regForm').time.value=nowHM();$('#rTime').addEventListener('input',()=>tTouched=true);$('#regForm').date.addEventListener('input',()=>tTouched=true);setInterval(()=>{if(!tTouched&&view==='register'){$('#regForm').time.value=nowHM();$('#regForm').date.value=today()}},20000);$('#inForm').date.value=today();$('#inMon').value=today().slice(0,7);
 {const d=new Date();d.setMonth(d.getMonth()-3);$('#dFrom').value=ymd(d);$('#dTo').value=today()}
 try{const t=localStorage.getItem('qms-thr');if(t)$('#fThr').value=t}catch(e){}
 
@@ -640,12 +640,12 @@ $('#rPn').addEventListener('change',fillFromMaster);$('#rPn').addEventListener('
 async function shrink(f){try{const b=await createImageBitmap(f),s=Math.min(1,1280/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
  return await new Promise(r=>c.toBlob(x=>r(x||f),'image/jpeg',.78))}catch(e){return f}}
 async function upPhotos(list){const out=[];for(const f of list){const r=await assets.upload(await shrink(f));out.push({id:r.id,at:Date.now(),by:myUid})}return out}
-$('#regForm').addEventListener('reset',()=>{files.forEach(f=>URL.revokeObjectURL(f.u));files=[];thumbs();Object.keys(auto).forEach(k=>delete auto[k]);setTimeout(()=>{$('#regForm').date.value=today();$('#rRep').value=myLabel();$('#rHint').textContent=''},0)});
+$('#regForm').addEventListener('reset',()=>{files.forEach(f=>URL.revokeObjectURL(f.u));files=[];thumbs();Object.keys(auto).forEach(k=>delete auto[k]);setTimeout(()=>{tTouched=false;$('#regForm').date.value=today();$('#regForm').time.value=nowHM();$('#rRep').value=myLabel();$('#rHint').textContent=''},0)});
 $('#regForm').addEventListener('submit',async e=>{e.preventDefault();if(!db){toast(T('데이터에 연결되지 않았습니다','Sin conexión a datos'));return}if(!guard())return;
- const o=Object.fromEntries(new FormData(e.target));const btn=$('#rSubmit');btn.disabled=true;
+ const o=Object.fromEntries(new FormData(e.target));if(!tTouched){o.date=today();o.time=nowHM()}const btn=$('#rSubmit');btn.disabled=true;
  try{const photos=files.length&&assets?await upPhotos(files.map(x=>x.f)):[];const ref=db.collection('defects').doc();const yymm=o.date.slice(2,4)+o.date.slice(5,7);
   const no=`${o.stage}-${yymm}-${ref.id.slice(-4).toUpperCase()}`;const now=Date.now();
-  await ref.set({no,stage:o.stage,date:o.date,product:o.product.trim(),partName:o.partName||'',customer:o.customer||'',line:o.line||'',supplier:o.supplier||'',lot:o.lot||'',severity:o.severity,defectType:o.defectType.trim(),
+  await ref.set({no,stage:o.stage,date:o.date,time:o.time||'',product:o.product.trim(),partName:o.partName||'',customer:o.customer||'',line:o.line||'',supplier:o.supplier||'',lot:o.lot||'',severity:o.severity,defectType:o.defectType.trim(),
    ngQty:num(o.ngQty),inspQty:num(o.inspQty),reporter:myLabel(),reporterUid:myUid,desc:o.desc||'',photos,status:'open',why:['','','','',''],history:[{s:'open',at:now,by:myUid}],createdAt:now,updatedAt:now});
   e.target.reset();toast(`${no} 등록 완료 · Registrado`);location.hash='#d-'+ref.id}
  catch(err){toast(err&&err.code?errMsg(err):T('사진 업로드 또는 저장 실패','Error al subir fotos o guardar'))}finally{btn.disabled=false}});
@@ -654,9 +654,9 @@ $('#lb').onclick=()=>$('#lb').classList.remove('on');document.addEventListener('
 
 /* ---------- list ---------- */
 function rList(){const q=$('#lQ').value.trim().toLowerCase(),s=$('#lStg').value,st=$('#lSt').value,p=$('#lProd').value;
- const L=S.d.filter(d=>(!s||d.stage===s)&&(!p||d.product===p)&&(!st||(st==='_open'?d.status!=='closed':d.status===st))&&(!q||[d.no,d.product,d.defectType,tyEs(d.defectType),d.desc,d.lot,d.partName,d.customer].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.date+b.createdAt).localeCompare(a.date+a.createdAt));
+ const L=S.d.filter(d=>(!s||d.stage===s)&&(!p||d.product===p)&&(!st||(st==='_open'?d.status!=='closed':d.status===st))&&(!q||[d.no,d.product,d.defectType,tyEs(d.defectType),d.desc,d.lot,d.partName,d.customer].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.date+(b.time||'')+b.createdAt).localeCompare(a.date+(a.time||'')+a.createdAt));
  $('#lTbl tbody').innerHTML=L.map(d=>{const a=actsOf(d.id),dn=a.filter(x=>x.status==='done').length,o=a.filter(overdue).length,age=d.status==='closed'&&d.closedAt?days(d.date,d.closedAt):days(d.date,today());
-  return `<tr class="lk" data-go="${h(d.id)}"><td><b>${h(d.no)}</b></td><td><span class="sb" style="--c:${stc(d.stage)}">${SN[d.stage]||h(d.stage)}</span></td><td>${h(d.date)}</td><td>${h(d.product)}<div class="mu" style="font-size:12px">${h(d.partName)}</div></td><td>${tyH(d.defectType)}</td><td class="num">${fmt(d.ngQty)}</td><td class="sev ${h(d.severity)}">${h(d.severity)}</td><td><span class="ss ${d.status==='closed'?'closed':d.status==='open'?'open':''}">${stH(d.status)}</span></td><td>${a.length?`${dn}/${a.length}${o?` <span class="od">초과 ${o} · Venc.</span>`:''}`:'<span class="mu">–</span>'}</td><td class="num">${age}일</td></tr>`}).join('')||`<tr><td colspan="10" class="mu" style="padding:20px">${ok.d?B('조건에 맞는 불량이 없습니다.','No hay defectos con ese filtro.'):B('불러오는 중…','Cargando…')}</td></tr>`;
+  return `<tr class="lk" data-go="${h(d.id)}"><td><b>${h(d.no)}</b></td><td><span class="sb" style="--c:${stc(d.stage)}">${SN[d.stage]||h(d.stage)}</span></td><td>${h(d.date)}${d.time?`<div class="mu" style="font-size:12px">${h(d.time)}</div>`:''}</td><td>${h(d.product)}<div class="mu" style="font-size:12px">${h(d.partName)}</div></td><td>${tyH(d.defectType)}</td><td class="num">${fmt(d.ngQty)}</td><td class="sev ${h(d.severity)}">${h(d.severity)}</td><td><span class="ss ${d.status==='closed'?'closed':d.status==='open'?'open':''}">${stH(d.status)}</span></td><td>${a.length?`${dn}/${a.length}${o?` <span class="od">초과 ${o} · Venc.</span>`:''}`:'<span class="mu">–</span>'}</td><td class="num">${age}일</td></tr>`}).join('')||`<tr><td colspan="10" class="mu" style="padding:20px">${ok.d?B('조건에 맞는 불량이 없습니다.','No hay defectos con ese filtro.'):B('불러오는 중…','Cargando…')}</td></tr>`;
  $('#lCnt').textContent=`${L.length}건 · casos`}
 ['#lQ','#lStg','#lSt','#lProd'].forEach(q=>$(q).addEventListener('input',rList));
 $('#lTbl').onclick=e=>{const r=e.target.closest('[data-go]');if(r)location.hash='#d-'+r.dataset.go};
@@ -674,7 +674,7 @@ function rDetail(){const d=dById(detailId),el=$('#v-detail');if(!d){el.innerHTML
   <div class="steps" id="steps">${STA.map(([k,ko,es],i)=>`<button type="button" data-s="${k}" class="${i<si?'done':i===si?'cur':''}">${i+1}. ${B(ko,es)}</button>`).join('')}</div>
   <div class="dg">
    <div class="card"><h3>${B('불량 정보','Información del defecto')}</h3><div class="kv">
-    <label>${B('발견 단계','Etapa')}<select data-f="stage">${opt(STG.map(s=>[s.k,s.n+' '+T(s.f,s.e)]),d.stage)}</select></label>${fld('date','발생일','Fecha','date')}
+    <label>${B('발견 단계','Etapa')}<select data-f="stage">${opt(STG.map(s=>[s.k,s.n+' '+T(s.f,s.e)]),d.stage)}</select></label>${fld('date','발생일','Fecha','date')}${fld('time','발생 시간','Hora','time')}
     ${fld('product','품번','No. de parte')}${fld('partName','품명','Descripción')}${fld('customer','고객사','Cliente')}${fld('line','라인/설비','Línea/Máquina')}${fld('supplier','협력사','Proveedor')}${fld('lot','Lot No.','Lote')}
     ${fld('defectType','불량 유형','Tipo de defecto')}<label>${B('심각도','Severidad')}<select data-f="severity">${opt(SEV,d.severity)}</select></label>
     ${fld('ngQty','불량 수량','Piezas NG','number')}${fld('inspQty','검사/Lot 수량','Cant. inspeccionada','number')}
@@ -848,7 +848,7 @@ $('#pinForm').addEventListener('submit',async e=>{e.preventDefault();if(!CFG.tok
 /* ---------- raw data ---------- */
 function dSel(){const a=$('#dFrom').value||'0000',b=$('#dTo').value||'9999',s=$('#dStg').value;const D=S.d.filter(d=>d.date>=a&&d.date<=b&&(!s||d.stage===s));const ids=new Set(D.map(d=>d.id));
  return{D,A:S.a.filter(x=>ids.has(x.defectId)),I:S.i.filter(i=>i.date>=a&&i.date<=b&&(!s||i.stage===s)),T:S.t.filter(t=>ids.has(t.defectId)||(t.id.startsWith('free-')&&!s))}}
-const COLD=[['no','불량No / No. defecto'],['stage','단계 / Etapa'],['date','발생일 / Fecha'],['product','품번 / No. parte'],['partName','품명 / Descripción'],['customer','고객사 / Cliente'],['line','라인 / Línea'],['supplier','협력사 / Proveedor'],['lot','Lot / Lote'],['defectType','불량유형 / Tipo'],['typeEs','유형(ES) / Tipo (ES)'],['severity','심각도 / Severidad'],['ngQty','불량수량 / Piezas NG'],['inspQty','검사수량 / Cant. insp.'],['reporter','등록자(기기) / Registrado por'],['desc','현상 / Descripción del defecto'],['status','상태 / Estatus'],['engineer','엔지니어 / Ingeniero'],['rootCat','4M'],['rootCause','근본원인 / Causa raíz'],['occCause','발생원인 / Causa de ocurrencia'],['outCause','유출원인 / Causa de fuga'],['why1','Why1'],['why2','Why2'],['why3','Why3'],['why4','Why4'],['why5','Why5'],['containment','긴급조치 / Contención'],['verify','효과검증 / Verificación'],['verifyDate','검증일 / Fecha verif.'],['recur','재발 / Reincidencia'],['closedAt','종결일 / Fecha cierre'],['leadDays','리드타임(일) / Días a cierre'],['actions','대책수 / Acciones'],['actionsDone','대책완료 / Terminadas'],['photos','사진수 / Fotos'],['photoLinks','사진ID / ID de fotos']];
+const COLD=[['no','불량No / No. defecto'],['stage','단계 / Etapa'],['date','발생일 / Fecha'],['time','발생시간 / Hora'],['product','품번 / No. parte'],['partName','품명 / Descripción'],['customer','고객사 / Cliente'],['line','라인 / Línea'],['supplier','협력사 / Proveedor'],['lot','Lot / Lote'],['defectType','불량유형 / Tipo'],['typeEs','유형(ES) / Tipo (ES)'],['severity','심각도 / Severidad'],['ngQty','불량수량 / Piezas NG'],['inspQty','검사수량 / Cant. insp.'],['reporter','등록자(기기) / Registrado por'],['desc','현상 / Descripción del defecto'],['status','상태 / Estatus'],['engineer','엔지니어 / Ingeniero'],['rootCat','4M'],['rootCause','근본원인 / Causa raíz'],['occCause','발생원인 / Causa de ocurrencia'],['outCause','유출원인 / Causa de fuga'],['why1','Why1'],['why2','Why2'],['why3','Why3'],['why4','Why4'],['why5','Why5'],['containment','긴급조치 / Contención'],['verify','효과검증 / Verificación'],['verifyDate','검증일 / Fecha verif.'],['recur','재발 / Reincidencia'],['closedAt','종결일 / Fecha cierre'],['leadDays','리드타임(일) / Días a cierre'],['actions','대책수 / Acciones'],['actionsDone','대책완료 / Terminadas'],['photos','사진수 / Fotos'],['photoLinks','사진ID / ID de fotos']];
 const COLA=[['defNo','불량No / No. defecto'],['stage','단계 / Etapa'],['product','품번 / No. parte'],['defectType','불량유형 / Tipo'],['kind','구분 / Tipo de acción'],['dept','부서 / Depto.'],['owner','담당 / Responsable'],['task','대책내용 / Acción'],['due','기한 / Compromiso'],['status','상태 / Estatus'],['overdue','기한초과 / Vencida'],['doneAt','완료일 / Fecha término'],['result','실행결과 / Resultado']];
 const COLI=[['date','날짜 / Fecha'],['stage','단계 / Etapa'],['product','품번 / No. parte'],['qty','검사수량 / Cantidad']];
 const COLM=[['pn','품번 / No. parte'],['name','품명 / Descripción'],['customer','고객사 / Cliente'],['line','라인 / Línea'],['supplier','협력사 / Proveedor']];
@@ -904,7 +904,7 @@ function demoSeed(){if(seeded)return;seeded=true;const P=[['DT-4410','Door Trim 
  const now=new Date();const dd=k=>{const d=new Date(now);d.setDate(d.getDate()-k);return ymd(d)};
  for(let k=0;k<26;k++){const p=P[(k*3)%4],st=ST[k%7===0?3:k%5===0?0:k%3===0?2:k%4===0?4:1],n=st==='CUS'?5+k:60+((k*37)%400),date=dd(3+k*4);
   S.d.push({id:'dd'+k,no:`${st}-${date.slice(2,4)}${date.slice(5,7)}-D${String(k).padStart(3,'0')}`,stage:st,date,product:p[0],partName:p[1],customer:p[2],line:p[3],severity:k%9===0?'A':'B',defectType:TY[(k*5)%6],ngQty:n,inspQty:st==='CUS'?0:3500,
-   reporter:['Galaxy A54 - Luis H.','Moto G - María S.','iPhone - Jorge T.'][k%3],reporterId:'dv'+(k%3),desc:'데모 데이터 · Dato de ejemplo',status:k<6?SS[k%4]:'closed',closedAt:k<6?'':dd(k*4-3),rootCat:k<6&&k%2?'':['Machine','Method','Material','Man'][k%4],why:['','','','',''],photos:[],history:[{s:'open',at:Date.now()-k*4*864e5,by:'dv'+(k%3)}],createdAt:Date.now()-k*4*864e5,sample:true})}
+   time:`${String(6+(k*5)%15).padStart(2,'0')}:${String((k*17)%60).padStart(2,'0')}`,reporter:['Galaxy A54 - Luis H.','Moto G - María S.','iPhone - Jorge T.'][k%3],reporterId:'dv'+(k%3),desc:'데모 데이터 · Dato de ejemplo',status:k<6?SS[k%4]:'closed',closedAt:k<6?'':dd(k*4-3),rootCat:k<6&&k%2?'':['Machine','Method','Material','Man'][k%4],why:['','','','',''],photos:[],history:[{s:'open',at:Date.now()-k*4*864e5,by:'dv'+(k%3)}],createdAt:Date.now()-k*4*864e5,sample:true})}
  S.d.slice(0,8).forEach((d,i)=>{S.a.push({id:'da'+i,defectId:d.id,defNo:d.no,kind:i%2?'long':'short',dept:['생산','물류','품질','금형'][i%4],task:'데모 대책 · Acción de ejemplo '+(i+1),owner:['Luis H.','Diana L.','Jorge T.','Roberto G.'][i%4],due:dd(i*3-8),status:i%3===0?'done':'open',result:'',sample:true})});
  for(let m=0;m<4;m++){const d=new Date(now.getFullYear(),now.getMonth()-m,28);const date=ymd(d)>today()?today():ymd(d);P.forEach((p,i)=>ST.forEach((s,j)=>S.i.push({id:`di${m}${i}${j}`,date,stage:s,product:p[0],qty:[15000,38000,37000,36000][j]+i*2000,sample:true})))}
  S.dv=[DEMO_ME,{id:'dv0',name:'Galaxy A54 - Luis H.',dept:'생산',status:'approved',role:'user'},{id:'dv1',name:'Moto G - María S.',dept:'품질',status:'approved',role:'user'},{id:'dv2',name:'iPhone - Jorge T.',dept:'품질',status:'pending',role:'user'}]}
@@ -953,7 +953,7 @@ function alertUI(){const on=!!AL.on,U=unread(),n=U.length;
  const perm='Notification'in window?Notification.permission:'—';
  $('#alSt').textContent=on?(AL.push?'● 켜짐 · Activo (푸시 push ✓)':`● 켜짐 · Activo (${perm==='denied'?'시스템 알림 차단 · bloqueado':'앱 열림 시 · app abierta'})`):'○ 꺼짐 · Inactivo';
  $('#alSt').style.color=on?'var(--ok)':'var(--mu)';
- if(n&&on){$('#almL').innerHTML=U.slice(0,20).map(d=>`<div class="it" style="--c:${stc(d.stage)}"><div><b>${h(SN[d.stage]||d.stage)} · ${h(d.product)} · ${h(tyT(d.defectType))}</b><br><small>${h(d.no||'')} · NG ${fmt(num(d.ngQty))} EA · ${h(d.reporter||'')} · ${new Date(d.createdAt).toLocaleString('ko-KR')}</small></div>
+ if(n&&on){$('#almL').innerHTML=U.slice(0,20).map(d=>`<div class="it" style="--c:${stc(d.stage)}"><div><b>${h(SN[d.stage]||d.stage)} · ${h(d.product)} · ${h(tyT(d.defectType))}</b><br><small>${h(d.no||'')} · 발생 Ocurrió ${h(d.date||'')} ${h(d.time||'')} · NG ${fmt(num(d.ngQty))} EA · ${h(d.reporter||'')} · ${new Date(d.createdAt).toLocaleString('ko-KR')}</small></div>
   <div style="display:flex;gap:6px"><button class="btn sm" type="button" data-alv="${h(d.id)}">보기 · Ver</button><button class="btn sm pri" type="button" data-alk="${h(d.id)}">확인 · Confirmar</button></div></div>`).join('')+(n>20?`<p class="mu">+${n-20}</p>`:'');
   $('#alm').classList.add('on');
   if(!flashT)flashT=setInterval(()=>{const k=unread().length;document.title=k&&document.title===baseTitle?`(${k}) 🚨 신규 불량 · Nuevo defecto`:baseTitle},1000)}
